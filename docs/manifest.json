@@ -1,0 +1,24 @@
+{
+  "name": "Paste2File · 长文转文件助手",
+  "short_name": "Paste2File",
+  "description": "大段对话一键转为精美 PDF 或 TXT 小文件，分享发送给微信好友",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#07c160",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

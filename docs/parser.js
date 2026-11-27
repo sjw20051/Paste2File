@@ -1,0 +1,295 @@
+(function (globalScope) {
+  const WINDOWS_RESERVED_NAMES = new Set([
+    'CON', 'PRN', 'AUX', 'NUL',
+    'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+    'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9'
+  ]);
+
+  const USER_SPEAKER_RE = /^(?:我|用户|提问者?|问|user|you|me|human|q)$/i;
+  const KNOWN_AI_SPEAKER_RE = /^(?:ai|assistant|chatgpt|gpt|claude|gemini|deepseek|kimi|qwen|通义千问|豆包|文心一言|元宝|bot|助手|回答|答|a)$/i;
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function formatDateTime(date) {
+    const d = date instanceof Date ? date : new Date();
+    const yyyy = d.getFullYear();
+    const mm = pad2(d.getMonth() + 1);
+    const dd = pad2(d.getDate());
+    const hh = pad2(d.getHours());
+    const mi = pad2(d.getMinutes());
+    return {
+      full: `${yyyy}-${mm}-${dd} ${hh}:${mi}`,
+      stamp: `${mm}${dd}_${hh}${mi}`
+    };
+  }
+
+  function sanitizeTitleForFilename(raw) {
+    if (!raw) return '';
+    let s = String(raw)
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/https?:\/\/\S+/gi, '')
+      .replace(/^[#>*\-•·\s]+/, '')
+      .replace(/^\d+[.)、]\s*/, '')
+      .replace(/^`+|`+$/g, '')
+      .replace(/\*\*(.*?)\*\*/g, '$1')
+      .replace(/__(.*?)__/g, '$1')
+      .replace(/[\\/:*?"<>|\r\n\t]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const speakerPrefix = s.match(/^([^：:]{1,12})[：:]\s*(.+)$/);
+    if (speakerPrefix && speakerPrefix[2].trim().length >= 3) {
+      s = speakerPrefix[2].trim();
+    }
+
+    s = s.replace(/[。，,、；;！!？?.…\s]+$/g, '').replace(/^\.+/, '').trim();
+    if (s.length > 22) {
+      s = s.slice(0, 22).trim().replace(/[。，,、；;！!？?.…\s]+$/g, '');
+    }
+    if (!s || WINDOWS_RESERVED_NAMES.has(s.toUpperCase())) return '';
+    return s;
+  }
+
+  function extractTitle(text) {
+    const normalized = String(text || '').replace(/\r\n?/g, '\n');
+    const lines = normalized.split('\n');
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+      if (/^[-_=*`~]{3,}$/.test(trimmed)) continue;
+      if (/^.{1,20}\s+(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}\s+)?\d{1,2}:\d{2}(?::\d{2})?$/.test(trimmed)) {
+        continue;
+      }
+      const cleaned = sanitizeTitleForFilename(trimmed);
+      if (cleaned.length >= 2) return cleaned;
+    }
+    return '长文对话';
+  }
+
+  function buildSmartFilename(text, ext, now) {
+    const cleanExt = String(ext || 'pdf').replace(/^\./, '').toLowerCase();
+    const title = extractTitle(text);
+    const { stamp } = formatDateTime(now || new Date());
+    return { title, fileName: `${title}_${stamp}.${cleanExt}` };
+  }
+
+  function formatTxtContent(text) {
+    const normalized = String(text || '').replace(/\r\n?/g, '\n');
+    return '\uFEFF' + normalized.replace(/\n/g, '\r\n');
+  }
+
+  function matchImHeaderLine(line) {
+    const m1 = line.match(
+      /^([^\s：:]{1,20}(?:\s[^\s：:]{1,12})?)\s+((?:\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?\s+)?\d{1,2}:\d{2}(?::\d{2})?)$/
+    );
+    if (m1) {
+      const speaker = m1[1].trim();
+      if (speaker.length <= 20 && !/^[-*#>\d.]+$/.test(speaker)) {
+        return { speaker, time: m1[2].trim(), content: '' };
+      }
+    }
+    const m2 = line.match(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*([^：:]{1,20})[：:]?\s*(.*)$/);
+    if (m2) {
+      return { speaker: m2[2].trim(), time: m2[1].trim(), content: m2[3] || '' };
+    }
+    return null;
+  }
+
+  function matchQaPrefixLine(line) {
+    const m = line.match(
+      /^(我|用户|提问者?|问|回答|答|对方|助手|AI|Assistant|User|You|Human|ChatGPT|GPT|Claude|Gemini|DeepSeek|Kimi|Qwen|通义千问|豆包|文心一言|元宝|Q|A)\s*[：:]\s*(.*)$/i
+    );
+    if (!m) return null;
+    return { speaker: m[1].trim(), time: '', content: m[2] || '' };
+  }
+
+  function detectDialogueTurns(normalizedText) {
+    const lines = normalizedText.split('\n');
+    const turns = [];
+    let current = null;
+    let inCodeFence = false;
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (/^```/.test(trimmed)) {
+        inCodeFence = !inCodeFence;
+        if (current) current.lines.push(line);
+        continue;
+      }
+
+      if (!inCodeFence) {
+        const imMatch = matchImHeaderLine(trimmed);
+        const qaMatch = imMatch ? null : matchQaPrefixLine(trimmed);
+        const match = imMatch || qaMatch;
+        if (match) {
+          if (current) turns.push(current);
+          current = {
+            speaker: match.speaker,
+            time: match.time,
+            lines: match.content ? [match.content] : []
+          };
+          continue;
+        }
+      }
+
+      if (current) {
+        current.lines.push(line);
+      } else if (trimmed) {
+        current = { speaker: '', time: '', lines: [line] };
+      }
+    }
+
+    if (current) turns.push(current);
+
+    const namedTurns = turns.filter((t) => t.speaker);
+    if (namedTurns.length < 2) return null;
+
+    const palette = new Map();
+    return turns
+      .map((t) => {
+        let role = 'note';
+        if (t.speaker) {
+          if (USER_SPEAKER_RE.test(t.speaker)) role = 'user';
+          else if (KNOWN_AI_SPEAKER_RE.test(t.speaker)) role = 'ai';
+          else {
+            if (!palette.has(t.speaker)) {
+              const idx = palette.size % 3;
+              palette.set(t.speaker, idx === 0 ? 'user' : idx === 1 ? 'ai' : 'third');
+            }
+            role = palette.get(t.speaker);
+          }
+        }
+        return {
+          speaker: t.speaker,
+          time: t.time,
+          role,
+          body: t.lines.join('\n').trim()
+        };
+      })
+      .filter((t) => t.speaker || t.body);
+  }
+
+  function stripInlineMarkdown(str) {
+    return String(str || '')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*([^*]+?)\*\*/g, '$1')
+      .replace(/__([^_]+?)__/g, '$1');
+  }
+
+  function parseMarkdownToBlocks(rawText) {
+    const lines = String(rawText || '').replace(/\r\n?/g, '\n').split('\n');
+    const blocks = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (!trimmed) {
+        i += 1;
+        continue;
+      }
+
+      const fenceMatch = trimmed.match(/^```([a-zA-Z0-9_+-]*)$/);
+      if (fenceMatch) {
+        const lang = fenceMatch[1] || '';
+        const codeLines = [];
+        i += 1;
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          codeLines.push(lines[i]);
+          i += 1;
+        }
+        if (i < lines.length) i += 1;
+        blocks.push({ type: 'code', lang, text: codeLines.join('\n') });
+        continue;
+      }
+
+      if (/^(?:---+|\*\*\*+|___+)$/.test(trimmed)) {
+        blocks.push({ type: 'hr' });
+        i += 1;
+        continue;
+      }
+
+      const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+      if (hMatch) {
+        blocks.push({
+          type: 'heading',
+          level: hMatch[1].length,
+          text: stripInlineMarkdown(hMatch[2])
+        });
+        i += 1;
+        continue;
+      }
+
+      if (trimmed.startsWith('>')) {
+        const qLines = [];
+        while (i < lines.length && lines[i].trim().startsWith('>')) {
+          qLines.push(stripInlineMarkdown(lines[i].trim().replace(/^>\s?/, '')));
+          i += 1;
+        }
+        blocks.push({ type: 'quote', lines: qLines });
+        continue;
+      }
+
+      if (/^[-*•]\s+/.test(trimmed)) {
+        const items = [];
+        while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+          items.push(stripInlineMarkdown(lines[i].trim().replace(/^[-*•]\s+/, '')));
+          i += 1;
+        }
+        blocks.push({ type: 'ul', items });
+        continue;
+      }
+
+      if (/^\d+[.)、]\s+/.test(trimmed)) {
+        const items = [];
+        while (i < lines.length && /^\d+[.)、]\s+/.test(lines[i].trim())) {
+          const m = lines[i].trim().match(/^(\d+)[.)、]\s+(.+)$/);
+          if (m) items.push({ num: m[1], text: stripInlineMarkdown(m[2]) });
+          i += 1;
+        }
+        blocks.push({ type: 'ol', items });
+        continue;
+      }
+
+      const paraLines = [];
+      while (i < lines.length) {
+        const cur = lines[i];
+        const curTrim = cur.trim();
+        if (
+          !curTrim ||
+          /^```/.test(curTrim) ||
+          /^(?:---+|\*\*\*+|___+)$/.test(curTrim) ||
+          /^#{1,4}\s+/.test(curTrim) ||
+          curTrim.startsWith('>') ||
+          /^[-*•]\s+/.test(curTrim) ||
+          /^\d+[.)、]\s+/.test(curTrim)
+        ) {
+          break;
+        }
+        paraLines.push(stripInlineMarkdown(cur));
+        i += 1;
+      }
+      blocks.push({ type: 'paragraph', lines: paraLines });
+    }
+
+    return blocks;
+  }
+
+  const api = {
+    formatDateTime,
+    sanitizeTitleForFilename,
+    extractTitle,
+    buildSmartFilename,
+    formatTxtContent,
+    detectDialogueTurns,
+    parseMarkdownToBlocks
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    globalScope.Paste2FileParser = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -2,15 +2,17 @@
   <img src="assets/icon.png" width="88" height="88" alt="Paste2File Icon" />
 </p>
 
-<h1 align="center">Paste2File · 长文转文件助手</h1>
+<h1 align="center">Paste2File · 长文转文件助手（全平台版）</h1>
 
 <p align="center">
-  把复制的大段对话、AI 回答或长文章，一键转成排版清爽的 <b>PDF</b> 或极简 <b>TXT</b> 小文件，直接粘贴发送给微信好友。<br />
-  <b>支持 Mac &amp; Windows · 不修改微信本体 · 零封号风险 · 不干扰正常粘贴</b>
+  把复制的大段对话、AI 回答或长文章，一键转成排版清爽的 <b>PDF</b> 或极简 <b>TXT</b> 小文件发给微信好友。<br />
+  <b>支持 Mac · Windows · iPhone · 安卓 · 手机免安装网页版 · 不修改微信本体 · 零封号风险</b>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sjw20051/Paste2File/releases"><b>👉 前往 Releases 下载成品安装包</b></a>
+  <a href="https://sjw20051.github.io/Paste2File/"><b>📱 手机免安装网页版（打开即用）</b></a>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="https://github.com/sjw20051/Paste2File/releases"><b>📦 下载 Mac / Windows / 安卓 / iPhone 包</b></a>
 </p>
 
 ---
@@ -19,12 +21,11 @@
 
 日常在微信里转发大段 AI 对话、会议纪要或长文章时，直接粘贴会出现超长聊天框刷屏，对方在手机上很难阅读。
 
-**Paste2File** 在系统层工作，完全不入侵、不修改微信程序：
-1. 你平时照常复制文字，普通的 `Command + V` / `Ctrl + V` **完全不受影响**；
-2. 需要把大段文字变成小文件发给别人时，在微信输入框按下**专属快捷键**（Mac 默认 `Command + Shift + V`，Windows 默认 `Ctrl + Shift + V`）；
-3. 工具瞬间把剪贴板文字排版成精美 **PDF**（或纯文本 **TXT**），自动提取开头文字起好文件名，并把**文件**放进剪贴板自动贴进微信聊天框，你按一下回车就能发送！
+**Paste2File** 完全在系统/本地层工作，**绝不修改或入侵微信软件**：
+- **电脑端（Mac & Windows）**：普通 `Command+V / Ctrl+V` 完全不受影响；需要转文件时按专属快捷键（默认 `Command+Shift+V` / `Ctrl+Shift+V`），瞬间把剪贴板长文打包成精美 PDF 或 TXT，直接以文件形式粘进微信聊天框，回车即发！
+- **手机端（iPhone & 安卓）**：支持免安装离线网页版（PWA）、iPhone「轻点背面两下」极速快捷指令，以及安卓原生 App（下拉状态栏快捷开关 + 选中文字菜单直出文件发微信）！
 
-> 除了微信，在**飞书、钉钉、QQ、Slack、邮件**等任何支持粘贴文件的软件里也同样通用。
+> 除了微信，在**飞书、钉钉、QQ、Slack、邮件**等任何支持发送文件的软件里也同样通用。
 
 ---
 
@@ -38,20 +39,26 @@
 
 ---
 
-## 核心特性
+## 全平台快速上手
 
-- **不干扰日常粘贴**：只响应专属快捷键（支持在设置里切换 4 组防冲突快捷键）。
-- **双格式一键切换**：
-  - **PDF（默认推荐）**：提供「手机易读版」和「标准 A4 版」，自动识别对话气泡与 Markdown 格式，中文排版清晰无乱码。
-  - **TXT（纯文本）**：自动带 UTF-8 BOM 防乱码，体积极小，方便对方全选复制文字。
-- **智能起名**：自动截取开头有意义的文字生成易懂的文件名（如 `关于周末出行的安排_1127_1430.pdf`）。
-- **常驻菜单栏 / 系统托盘**：关闭窗口后在后台静默待命，支持历史记录一键重复制、按天数自动清理过期临时文件、开机自启。
+### 1. 手机免安装网页版（iPhone & 安卓通用，零门槛）
+* 直接用手机浏览器打开：**https://sjw20051.github.io/Paste2File/**
+* 支持离线使用（PWA），iPhone Safari / 安卓 Chrome 点「添加到主屏幕」即可像原生 App 一样使用；
+* **100% 本地转换，文字绝不上传服务器**，生成后自动调起手机系统分享发给微信好友。
 
----
+### 2. iPhone 极速快捷指令（敲两下手机背面触发）
+* 从 [Releases 页面](https://github.com/sjw20051/Paste2File/releases) 或 [`mobile/ios-shortcut/`](mobile/ios-shortcut/README.md) 下载苹果官方签名的 **`Paste2File-PDF.shortcut`**（或 `Paste2File-TXT.shortcut`）；
+* 在 iPhone「设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下」绑定该快捷指令，以后复制长文后**敲两下手机背面**即可秒转文件发微信！
 
-## 下载与使用
+### 3. 安卓原生 App（`.apk` 安装包）
+* 从 [Releases 页面](https://github.com/sjw20051/Paste2File/releases) 下载 **`Paste2File-*-android.apk`** 安装；
+* 采用安卓原生矢量 PDF 引擎，生成文件小、中文字体清晰可选中复制，支持 3 种快捷触发：
+  1. App 内一键「读取剪贴板并一键发微信」；
+  2. 下拉通知栏快捷磁贴 **「长文转文件」**；
+  3. 任意 App 内长按选中文字 → 弹出菜单点 **「转文件发微信」**！
 
-直接前往 [Releases 页面](https://github.com/sjw20051/Paste2File/releases) 下载对应版本：
+### 4. 电脑端（Mac & Windows）
+前往 [Releases 页面](https://github.com/sjw20051/Paste2File/releases) 下载对应版本：
 
 | 电脑系统 | 下载文件 | 使用方式 |
 | --- | --- | --- |
@@ -60,26 +67,34 @@
 | **Windows（绿色免安装版）** | `Paste2File-*-win-portable-x64.exe` | 双击直接运行 |
 | **Windows（安装版）** | `Paste2File-*-win-setup-x64.exe` | 按向导安装即可 |
 
-### Mac 首次使用提示
-
-1. **绕过未签名提示**：如系统提示“无法验证开发者”，请**右键点击 `Paste2File.app` → 选择「打开」**（或在系统设置 → 隐私与安全性中点「仍要打开」）。
-2. **开启全自动粘贴（可选）**：
-   - 未开启权限时：按 `Command + Shift + V` 会把生成好的文件放进剪贴板，再按一次 `Command + V` 即可粘贴进微信。
-   - 在软件顶部提示条点「去开启权限」，到 **系统设置 → 隐私与安全性 → 辅助功能** 中勾选 `Paste2File`，之后按一次 `Command + Shift + V` 就会自动贴进聊天框。
+> **Mac 首次使用提示**：如提示“无法验证开发者”，右键 `Paste2File.app` → 选择「打开」即可；在主界面开启一次系统「辅助功能」权限即可按一下 `Command+Shift+V` 全自动粘贴进微信。
 
 ---
 
-## 本地开发与自行打包
+## 目录结构
 
-需要 Node.js 18+（Mac 端编译原生剪贴板辅助工具需要系统自带的 Xcode Command Line Tools）：
+```text
+├── src/                    # Mac & Windows 桌面端源码（Electron）
+├── native/                 # Mac 原生 Swift 剪贴板工具 & Windows PowerShell 桥接
+├── docs/                   # 手机免安装网页版（PWA，部署于 GitHub Pages）
+├── mobile/
+│   ├── ios-shortcut/       # iPhone 签名快捷指令 (.shortcut) 与配置指南
+│   └── android/            # 安卓原生 Kotlin App 工程（矢量 PDF + 磁贴 + 选中菜单）
+├── tests/                  # 单元测试与端到端 PDF 测试
+└── .github/workflows/      # GitHub Actions 全平台自动测试、打包与发布
+```
+
+---
+
+## 本地开发命令
 
 ```bash
-npm install          # 安装依赖
-npm run build:mac-helper  # Mac 端首次运行前编译原生剪贴板小工具
-npm start            # 启动开发版
-npm test             # 运行单元测试与平台剪贴板检查
-npm run build:mac    # 打包 Mac 版（x64 + arm64）
-npm run build:win    # 在 Windows 上打包 .exe（也可直接双击 build-win.bat）
+npm install                 # 安装桌面端依赖
+npm run build:mac-helper    # Mac 端编译原生剪贴板小工具
+npm start                   # 启动桌面端开发模式
+npm test                    # 运行单元测试与平台剪贴板检查
+npm run build:mac           # 打包 Mac 版（x64 + arm64）
+npm run build:win           # 在 Windows 上打包 .exe（或双击 build-win.bat）
 ```
 
 ---

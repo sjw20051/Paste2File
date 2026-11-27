@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Paste2File 长文转文件</string>
+    <string name="process_text_label">转文件发微信</string>
+    <string name="tile_label">长文转文件</string>
+</resources>

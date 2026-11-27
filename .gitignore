@@ -2,5 +2,10 @@ node_modules/
 dist/
 native/bin/
 tests/tmp-e2e/
+tests/tmp-pwa/
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/local.properties
 .DS_Store
 *.log
