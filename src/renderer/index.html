@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paste2File · 长文转文件助手</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="3" width="18" height="18" rx="5" fill="#07C160"/>
+            <path d="M8 8.5H16M8 12H16M8 15.5H13" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Paste2File 长文转文件助手</h1>
+          <p class="brand-sub">大段对话一键变小文件，发微信清爽不刷屏</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="hotkey-pill" title="当前专属转换快捷键">
+          <span class="dot"></span>
+          <span>快捷键</span>
+          <kbd id="hotkeyBadge">⌘ + ⇧ + V</kbd>
+        </div>
+        <button id="btnConvertClipboard" class="btn btn-primary">
+          立即转换剪贴板
+        </button>
+      </div>
+    </header>
+
+    <div id="shortcutAlert" class="banner banner-error hidden">
+      <div>
+        <strong>快捷键未生效：</strong>
+        <span id="shortcutAlertText"></span>
+      </div>
+    </div>
+
+    <div id="accessibilityBanner" class="banner banner-warn hidden">
+      <div class="banner-body">
+        <strong>Mac 提示：当前为“半自动粘贴”模式</strong>
+        <p>按快捷键后，文件已经自动生成并放进剪贴板，你只需再按一次 <code>Command + V</code> 就能粘进微信。想一步到位自动粘贴，给它开一次系统“辅助功能”权限即可。</p>
+      </div>
+      <div class="banner-actions">
+        <button id="btnOpenAccessibility" class="btn btn-warn-solid">去开启权限</button>
+        <button id="btnRefreshAccessibility" class="btn btn-ghost">刷新状态</button>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="playground">快速试转与使用说明</button>
+      <button class="tab" data-tab="settings">偏好设置</button>
+      <button class="tab" data-tab="history">
+        最近转换
+        <span id="historyCount" class="count-pill">0</span>
+      </button>
+    </nav>
+
+    <main class="content">
+      <!-- Tab 1: Playground & Guide -->
+      <section id="tab-playground" class="tab-panel active">
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">1</span>
+            <div>
+              <h3>平时照常复制</h3>
+              <p>复制长段聊天记录、AI 回答或文章，普通粘贴不受任何影响。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <span class="step-num">2</span>
+            <div>
+              <h3>在微信按专属快捷键</h3>
+              <p>点进微信聊天框，按 <strong id="inlineHotkeyText">⌘ + ⇧ + V</strong>，文字瞬间变成精美小文件。</p>
+            </div>
+          </div>
+          <div class="step-card">
+            <span class="step-num">3</span>
+            <div>
+              <h3>回车发送，对方点开即看</h3>
+              <p>文件会自动贴进输入框，对方手机和电脑微信都能清爽阅读。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>效果试转台</h2>
+              <p class="muted">先在这里贴一段文字试试效果，立刻看看生成的 <strong id="currentFormatLabel">PDF（手机易读版）</strong> 长什么样。</p>
+            </div>
+            <div class="inline-actions">
+              <button id="btnFillSample" class="btn btn-ghost btn-sm">填入示例对话</button>
+              <button id="btnClearInput" class="btn btn-ghost btn-sm">清空</button>
+            </div>
+          </div>
+          <textarea
+            id="playgroundInput"
+            class="editor"
+            rows="9"
+            placeholder="把任意大段对话或文章粘贴到这里，然后点下方“生成并打开预览”查看效果..."
+          ></textarea>
+          <div class="card-foot">
+            <span id="charCounter" class="muted">当前 0 字</span>
+            <div class="inline-actions">
+              <button id="btnPreviewConvert" class="btn btn-secondary">生成并打开预览</button>
+              <button id="btnCopyConvert" class="btn btn-primary">生成并复制为文件</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tip-row">
+          <span>小提示：关闭此窗口不会退出软件，它会安静留在<strong id="trayLocationHint">屏幕顶部菜单栏</strong>，随时可用。</span>
+          <span id="accessibilityOkBadge" class="ok-badge hidden">✓ 已开启全自动粘贴</span>
+        </div>
+      </section>
+
+      <!-- Tab 2: Settings -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="card settings-card">
+          <div class="setting-row">
+            <div class="setting-info">
+              <h3>输出文件格式</h3>
+              <p>PDF 排版最美观，手机和电脑微信点开直接看；TXT 体积最小，方便对方全选复制。</p>
+            </div>
+            <div class="segmented" id="formatSegment">
+              <button data-value="pdf" class="seg-btn active">PDF 精美文档</button>
+              <button data-value="txt" class="seg-btn">TXT 纯文本</button>
+            </div>
+          </div>
+
+          <div class="setting-row" id="pdfStyleRow">
+            <div class="setting-info">
+              <h3>PDF 排版风格</h3>
+              <p>手机易读版字号更大、更适合微信里竖屏直接滑动阅读；A4 版适合正式文档和打印。</p>
+            </div>
+            <div class="segmented" id="pdfStyleSegment">
+              <button data-value="mobile" class="seg-btn active">手机易读版</button>
+              <button data-value="a4" class="seg-btn">标准 A4 版</button>
+            </div>
+          </div>
+
+          <div class="setting-row" id="dialogueRow">
+            <div class="setting-info">
+              <h3>自动识别对话气泡卡片</h3>
+              <p>当文字包含“我：/ AI：/ User: / 聊天时间戳”时，自动分段排版成清晰对话卡片。</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkDetectDialogue" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row setting-row-block">
+            <div class="setting-info">
+              <h3>专属转换快捷键</h3>
+              <p>普通 <code>Command+V / Ctrl+V</code> 保持原样不拦截，只有按下面这个快捷键才转成文件。</p>
+            </div>
+            <div id="shortcutOptions" class="shortcut-grid"></div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <h3>按快捷键后自动粘贴</h3>
+              <p>开启后，转完文件自动帮你在微信里按一次粘贴；关闭后则只放进剪贴板，由你自己按粘贴。</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkAutoPaste" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <h3>转换完成通知提醒</h3>
+              <p>每次转完文件后在屏幕角落弹出轻量小提醒，显示文件名和大小。</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkNotification" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <h3>自动清理过期临时文件</h3>
+              <p>定期清理以前转出来的旧文件，避免长期积灰占硬盘。</p>
+            </div>
+            <select id="selCleanupDays" class="select">
+              <option value="7">保留最近 7 天（推荐）</option>
+              <option value="30">保留最近 30 天</option>
+              <option value="0">永久保留，不自动清理</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <h3>开机自动启动</h3>
+              <p>电脑开机后自动在菜单栏后台待命。</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkOpenAtLogin" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <h3>生成文件保存位置</h3>
+              <p id="outputDirText" class="mono-path">加载中...</p>
+            </div>
+            <button id="btnOpenOutputDir" class="btn btn-secondary btn-sm">打开文件夹</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: History -->
+      <section id="tab-history" class="tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>最近转换记录</h2>
+              <p class="muted">这里保存最近 30 次生成的文件，随时可以重新复制发给其他好友。</p>
+            </div>
+            <div class="inline-actions">
+              <button id="btnOpenDirFromHistory" class="btn btn-ghost btn-sm">打开文件夹</button>
+              <button id="btnClearHistory" class="btn btn-ghost btn-sm">清空记录</button>
+            </div>
+          </div>
+          <div id="historyList" class="history-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

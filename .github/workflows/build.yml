@@ -1,0 +1,84 @@
+name: Build & Release Paste2File
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:mac-helper
+      - run: npm test
+      - run: npm run build:mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-releases
+          path: dist/*.zip
+          if-no-files-found: error
+
+  build-win:
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-releases
+          path: dist/*.exe
+          if-no-files-found: error
+
+  publish-release:
+    needs: [build-mac, build-win]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: List release files
+        run: ls -lh release-assets
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ## Paste2File 长文转文件助手（Mac & Windows 电脑端）
+
+            把剪贴板里的大段对话、AI 回答或长文章，一键转为排版清爽的 **PDF** 或极简 **TXT** 小文件，直接粘进微信发送——**不修改微信客户端，零封号风险**。
+
+            ### 怎么选择下载包？
+
+            | 你的电脑 | 下载这个文件 | 说明 |
+            | --- | --- | --- |
+            | **Mac（M1 / M2 / M3 / M4 苹果芯片）** | `Paste2File-*-mac-arm64.zip` | 解压后双击 `Paste2File.app` |
+            | **Mac（Intel 芯片）** | `Paste2File-*-mac-x64.zip` | 解压后双击 `Paste2File.app` |
+            | **Windows（推荐免安装绿色版）** | `Paste2File-*-win-portable-x64.exe` | 下载后直接双击运行，无需安装 |
+            | **Windows（标准安装版）** | `Paste2File-*-win-setup-x64.exe` | 带安装向导与桌面快捷方式 |
+
+            > **Mac 首次打开提示**：由于开源个人软件未购买苹果商业签名，首次双击如提示“无法验证开发者”，右键点击 `Paste2File.app` → 选择「打开」即可。
+          files: |
+            release-assets/*.zip
+            release-assets/*.exe

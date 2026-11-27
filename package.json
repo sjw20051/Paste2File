@@ -1,0 +1,91 @@
+{
+  "name": "paste2file",
+  "productName": "Paste2File",
+  "version": "1.0.0",
+  "description": "长文转文件助手：一键把剪贴板长文本转为精美 PDF 或 TXT 文件并粘贴到微信",
+  "author": "sjw20051",
+  "license": "MIT",
+  "homepage": "https://github.com/sjw20051/Paste2File",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sjw20051/Paste2File.git"
+  },
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "build:mac-helper": "node scripts/build-mac-helper.js",
+    "generate:icons": "node scripts/generate-icons.js",
+    "test": "node tests/run-tests.js",
+    "build:mac": "npm run build:mac-helper && npm run generate:icons && electron-builder --mac",
+    "build:mac:local": "npm run build:mac-helper && npm run generate:icons && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --dir",
+    "build:win": "npm run generate:icons && electron-builder --win"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.paste2file.desktop",
+    "productName": "Paste2File",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "native/bin",
+        "to": "native/bin",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "native/win",
+        "to": "native/win",
+        "filter": ["**/*"]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "assets/icon.icns",
+      "artifactName": "Paste2File-${version}-mac-${arch}.${ext}",
+      "target": [
+        {
+          "target": "zip",
+          "arch": ["x64", "arm64"]
+        }
+      ],
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "LSUIElement": true
+      }
+    },
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Paste2File-${version}-win-portable-${arch}.${ext}"
+    },
+    "nsis": {
+      "artifactName": "Paste2File-${version}-win-setup-${arch}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}
