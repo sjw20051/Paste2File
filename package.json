@@ -16,9 +16,9 @@
     "build:mac-helper": "node scripts/build-mac-helper.js",
     "generate:icons": "node scripts/generate-icons.js",
     "test": "node tests/run-tests.js",
-    "build:mac": "npm run build:mac-helper && npm run generate:icons && electron-builder --mac",
-    "build:mac:local": "npm run build:mac-helper && npm run generate:icons && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --dir",
-    "build:win": "npm run generate:icons && electron-builder --win"
+    "build:mac": "npm run build:mac-helper && npm run generate:icons && electron-builder --mac --publish never",
+    "build:mac:local": "npm run build:mac-helper && npm run generate:icons && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --dir --publish never",
+    "build:win": "npm run generate:icons && electron-builder --win --publish never"
   },
   "dependencies": {},
   "devDependencies": {
@@ -37,22 +37,17 @@
       "assets/**/*",
       "package.json"
     ],
-    "extraResources": [
-      {
-        "from": "native/bin",
-        "to": "native/bin",
-        "filter": ["**/*"]
-      },
-      {
-        "from": "native/win",
-        "to": "native/win",
-        "filter": ["**/*"]
-      }
-    ],
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "assets/icon.icns",
       "artifactName": "Paste2File-${version}-mac-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "native/bin",
+          "to": "native/bin",
+          "filter": ["**/*"]
+        }
+      ],
       "target": [
         {
           "target": "zip",
@@ -66,6 +61,13 @@
     },
     "win": {
       "icon": "assets/icon.ico",
+      "extraResources": [
+        {
+          "from": "native/win",
+          "to": "native/win",
+          "filter": ["**/*"]
+        }
+      ],
       "target": [
         {
           "target": "portable",
