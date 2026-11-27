@@ -1,22 +1,28 @@
-const SAMPLE_DIALOGUE = `我：今天讨论一下周末出行的安排，大家先说一下时间、预算和想去的景点吧，免得在微信里一条条刷屏看不清。
+const SAMPLE_DIALOGUE = `我：今天讨论一下周末出行的安排，顺便把两个方案的费用对比列个表，直接发微信群里太刷屏了。
 
-AI：好的！我帮你把讨论要点整理成清晰的 3 个模块，方便大家直接对齐：
+AI：好的！我帮你把方案和预算做成清晰表格，转成 PDF 发到群里大家一眼就能看明白：
 
-### 一、推荐行程方案
-- **方案 A（轻松周边游）**：周六上午 9:00 出发，去郊区湖畔露营 + 徒步，周日下午 4:00 返程。
-- **方案 B（城市文化慢游）**：上午逛博物馆特展，中午吃特色菜，下午找一家安静咖啡馆聊项目。
+### 一、两个出行方案对比
 
-### 二、预算与分工建议
-1. 交通拼车：人均约 60 元，由开车同学提前确认集合点。
-2. 餐饮与零食：人均约 150 元，统一记账后 AA。
-3. 装备清单：充电宝、防风外套、一次性雨衣、折叠椅。
+| 对比项 | 方案 A（湖畔露营） | 方案 B（城市慢游） |
+| --- | --- | --- |
+| 出发时间 | 周六 09:00 | 周六 10:30 |
+| 人均交通 | 60 元（拼车） | 20 元（地铁） |
+| 人均餐饮 | 150 元（烧烤+零食） | 180 元（特色菜+咖啡） |
+| 适合人群 | 喜欢户外徒步 | 喜欢轻松逛展聊天 |
 
-> 小提示：把这样的长段对话转成小文件发到微信群里，大家手机点开就像读一篇清爽的小卡片，再也不用翻半天聊天记录了！
+### 二、出发前准备清单
+1. 交通拼车：由开车同学周五晚上确认集合定位。
+2. 公共物资：充电宝、折叠椅、一次性雨衣。
 
-我：太清楚了，那我就直接转成 PDF 发到群里让大家投票！`;
+> 小提示：现在不仅支持 Markdown 表格，你从网页、Word、Excel、飞书里直接复制的**带表格和图片内容**，按快捷键也能保留原格式转成 PDF！
+
+我：太清楚了，直接转成 PDF 发到群里投票！`;
 
 let appState = null;
 let toastTimer = null;
+let capturedHtml = '';
+let capturedImages = [];
 
 const els = {
   hotkeyBadge: document.getElementById('hotkeyBadge'),
@@ -30,6 +36,10 @@ const els = {
   btnConvertClipboard: document.getElementById('btnConvertClipboard'),
   btnOpenAccessibility: document.getElementById('btnOpenAccessibility'),
   btnRefreshAccessibility: document.getElementById('btnRefreshAccessibility'),
+  richStatusBar: document.getElementById('richStatusBar'),
+  richStatusText: document.getElementById('richStatusText'),
+  btnClearRich: document.getElementById('btnClearRich'),
+  pastedImagesBar: document.getElementById('pastedImagesBar'),
   playgroundInput: document.getElementById('playgroundInput'),
   charCounter: document.getElementById('charCounter'),
   btnFillSample: document.getElementById('btnFillSample'),
@@ -39,7 +49,9 @@ const els = {
   formatSegment: document.getElementById('formatSegment'),
   pdfStyleSegment: document.getElementById('pdfStyleSegment'),
   pdfStyleRow: document.getElementById('pdfStyleRow'),
+  richFormatRow: document.getElementById('richFormatRow'),
   dialogueRow: document.getElementById('dialogueRow'),
+  chkPreserveRich: document.getElementById('chkPreserveRich'),
   chkDetectDialogue: document.getElementById('chkDetectDialogue'),
   shortcutOptions: document.getElementById('shortcutOptions'),
   chkAutoPaste: document.getElementById('chkAutoPaste'),
@@ -86,7 +98,48 @@ function formatTime(iso) {
 
 function updateCharCounter() {
   const count = els.playgroundInput.value.replace(/\s/g, '').length;
-  els.charCounter.textContent = `当前约 ${count.toLocaleString('zh-CN')} 字`;
+  const imgNote = capturedImages.length ? ` · 附带 ${capturedImages.length} 张图片` : '';
+  els.charCounter.textContent = `当前约 ${count.toLocaleString('zh-CN')} 字${imgNote}`;
+}
+
+function renderRichStatus() {
+  const hasTable = /<table[\s>]/i.test(capturedHtml);
+  const hasImg = /<img[\s>]/i.test(capturedHtml);
+  if (capturedHtml && (hasTable || hasImg)) {
+    const parts = [];
+    if (hasTable) parts.push('表格');
+    if (hasImg) parts.push('图片');
+    els.richStatusText.textContent = `✨ 已捕获原格式（含${parts.join('与')}，生成 PDF 时将自动保留）`;
+    els.richStatusBar.classList.remove('hidden');
+  } else {
+    els.richStatusBar.classList.add('hidden');
+  }
+
+  if (capturedImages.length > 0) {
+    els.pastedImagesBar.innerHTML = '';
+    capturedImages.forEach((src, idx) => {
+      const chip = document.createElement('div');
+      chip.className = 'thumb-chip';
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = `已粘贴图片 ${idx + 1}`;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'thumb-remove';
+      rm.textContent = '×';
+      rm.addEventListener('click', () => {
+        capturedImages.splice(idx, 1);
+        renderRichStatus();
+        updateCharCounter();
+      });
+      chip.appendChild(img);
+      chip.appendChild(rm);
+      els.pastedImagesBar.appendChild(chip);
+    });
+    els.pastedImagesBar.classList.remove('hidden');
+  } else {
+    els.pastedImagesBar.classList.add('hidden');
+  }
 }
 
 function setSegmentedActive(container, value) {
@@ -116,7 +169,7 @@ function renderShortcutOptions(state) {
 function renderHistory(history) {
   els.historyCount.textContent = String(history.length);
   if (!history.length) {
-    els.historyList.innerHTML = '<div class="history-empty">还没有转换记录。复制一段长文字，按下快捷键试试看！</div>';
+    els.historyList.innerHTML = '<div class="history-empty">还没有转换记录。复制一段长文字、表格或图片，按下快捷键试试看！</div>';
     return;
   }
 
@@ -198,7 +251,6 @@ function renderState(state) {
     : 'TXT（纯文本）';
   els.currentFormatLabel.textContent = fmtLabel;
 
-  // Shortcut error
   if (state.shortcutError) {
     els.shortcutAlert.classList.remove('hidden');
     els.shortcutAlertText.textContent = state.shortcutError;
@@ -206,7 +258,6 @@ function renderState(state) {
     els.shortcutAlert.classList.add('hidden');
   }
 
-  // Mac Accessibility status
   if (state.isMac && settings.autoPaste && !state.accessibilityTrusted) {
     els.accessibilityBanner.classList.remove('hidden');
     els.accessibilityOkBadge.classList.add('hidden');
@@ -218,11 +269,13 @@ function renderState(state) {
     els.accessibilityOkBadge.classList.add('hidden');
   }
 
-  // Settings controls
   setSegmentedActive(els.formatSegment, settings.format);
   setSegmentedActive(els.pdfStyleSegment, settings.pdfStyle);
-  els.pdfStyleRow.style.opacity = settings.format === 'pdf' ? '1' : '0.45';
-  els.dialogueRow.style.opacity = settings.format === 'pdf' ? '1' : '0.45';
+  const isPdf = settings.format === 'pdf';
+  els.pdfStyleRow.style.opacity = isPdf ? '1' : '0.45';
+  els.richFormatRow.style.opacity = isPdf ? '1' : '0.45';
+  els.dialogueRow.style.opacity = isPdf ? '1' : '0.45';
+  els.chkPreserveRich.checked = Boolean(settings.preserveRichFormat);
   els.chkDetectDialogue.checked = Boolean(settings.detectDialogue);
   els.chkAutoPaste.checked = Boolean(settings.autoPaste);
   els.chkNotification.checked = Boolean(settings.showNotification);
@@ -241,7 +294,6 @@ async function updateSetting(patch) {
 }
 
 function bindEvents() {
-  // Tabs
   document.querySelectorAll('.tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
@@ -251,7 +303,6 @@ function bindEvents() {
     });
   });
 
-  // Topbar convert clipboard
   els.btnConvertClipboard.addEventListener('click', async () => {
     els.btnConvertClipboard.disabled = true;
     try {
@@ -262,7 +313,6 @@ function bindEvents() {
     }
   });
 
-  // Accessibility buttons
   els.btnOpenAccessibility.addEventListener('click', async () => {
     await window.paste2file.requestAccessibility();
     showToast('success', '已打开系统“辅助功能”设置，勾选 Paste2File 后点“刷新状态”即可。');
@@ -276,14 +326,56 @@ function bindEvents() {
     );
   });
 
-  // Playground
-  els.playgroundInput.addEventListener('input', updateCharCounter);
-  els.btnFillSample.addEventListener('click', () => {
-    els.playgroundInput.value = SAMPLE_DIALOGUE;
+  // Capture pasted HTML tables & images inside the playground
+  els.playgroundInput.addEventListener('paste', (event) => {
+    const dt = event.clipboardData;
+    if (!dt) return;
+    const html = dt.getData('text/html');
+    if (html && (/<table[\s>]/i.test(html) || /<img[\s>]/i.test(html))) {
+      capturedHtml = html;
+      renderRichStatus();
+    }
+    const items = Array.from(dt.items || []);
+    items.forEach((item) => {
+      if (item.type && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            capturedImages.push(reader.result);
+            renderRichStatus();
+            updateCharCounter();
+          }
+        };
+        reader.readAsDataURL(file);
+      }
+    });
+  });
+
+  els.playgroundInput.addEventListener('input', () => {
     updateCharCounter();
   });
+
+  els.btnClearRich.addEventListener('click', () => {
+    capturedHtml = '';
+    renderRichStatus();
+    showToast('success', '已清除富文本，将按纯文字/Markdown 排版');
+  });
+
+  els.btnFillSample.addEventListener('click', () => {
+    capturedHtml = '';
+    capturedImages = [];
+    els.playgroundInput.value = SAMPLE_DIALOGUE;
+    renderRichStatus();
+    updateCharCounter();
+  });
+
   els.btnClearInput.addEventListener('click', () => {
+    capturedHtml = '';
+    capturedImages = [];
     els.playgroundInput.value = '';
+    renderRichStatus();
     updateCharCounter();
   });
 
@@ -292,6 +384,8 @@ function bindEvents() {
     try {
       const res = await window.paste2file.convertCustomText({
         text: els.playgroundInput.value,
+        html: capturedHtml,
+        images: capturedImages,
         openAfter: true
       });
       if (res && res.message) showToast(res.ok ? 'success' : 'warn', res.message);
@@ -305,6 +399,8 @@ function bindEvents() {
     try {
       const res = await window.paste2file.convertCustomText({
         text: els.playgroundInput.value,
+        html: capturedHtml,
+        images: capturedImages,
         openAfter: false
       });
       if (res && res.message) showToast(res.ok ? 'success' : 'warn', res.message);
@@ -313,7 +409,6 @@ function bindEvents() {
     }
   });
 
-  // Settings segmented controls
   els.formatSegment.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => updateSetting({ format: btn.dataset.value }));
   });
@@ -321,6 +416,7 @@ function bindEvents() {
     btn.addEventListener('click', () => updateSetting({ pdfStyle: btn.dataset.value }));
   });
 
+  els.chkPreserveRich.addEventListener('change', (e) => updateSetting({ preserveRichFormat: e.target.checked }));
   els.chkDetectDialogue.addEventListener('change', (e) => updateSetting({ detectDialogue: e.target.checked }));
   els.chkAutoPaste.addEventListener('change', (e) => updateSetting({ autoPaste: e.target.checked }));
   els.chkNotification.addEventListener('change', (e) => updateSetting({ showNotification: e.target.checked }));
@@ -343,6 +439,7 @@ async function init() {
   bindEvents();
   const state = await window.paste2file.getState();
   renderState(state);
+  renderRichStatus();
   updateCharCounter();
 }
 

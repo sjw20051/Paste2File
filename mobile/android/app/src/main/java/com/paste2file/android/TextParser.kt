@@ -20,6 +20,7 @@ sealed class ContentBlock {
     data class OrderedList(val items: List<Pair<String, String>>) : ContentBlock()
     data class Quote(val lines: List<String>) : ContentBlock()
     data class Code(val lang: String, val text: String) : ContentBlock()
+    data class Table(val headers: List<String>, val rows: List<List<String>>) : ContentBlock()
     object Divider : ContentBlock()
 }
 
@@ -57,7 +58,7 @@ object TextParser {
         var s = raw
             .replace(Regex("[\\u200B-\\u200D\\uFEFF]"), "")
             .replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("^[#>*\\-•·\\s]+"), "")
+            .replace(Regex("^[#>*\\-•·|\\s]+"), "")
             .replace(Regex("^\\d+[.)、]\\s*"), "")
             .replace(Regex("^`+|`+$"), "")
             .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
@@ -85,24 +86,24 @@ object TextParser {
         return s
     }
 
-    fun extractTitle(text: String): String {
+    fun extractTitle(text: String, fallback: String = "长文对话"): String {
         val normalized = text.replace("\r\n", "\n").replace("\r", "\n")
         for (rawLine in normalized.split("\n")) {
             val trimmed = rawLine.trim()
             if (trimmed.isEmpty()) continue
-            if (Regex("^[-_=*`~]{3,}$").matches(trimmed)) continue
+            if (Regex("^[-_=*`~|:\\s]{3,}$").matches(trimmed)) continue
             if (Regex("^.{1,20}\\s+(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}\\s+)?\\d{1,2}:\\d{2}(?::\\d{2})?$").matches(trimmed)) {
                 continue
             }
             val cleaned = sanitizeTitleForFilename(trimmed)
             if (cleaned.length >= 2) return cleaned
         }
-        return "长文对话"
+        return fallback
     }
 
-    fun buildSmartFilename(text: String, ext: String, now: Date = Date()): SmartName {
+    fun buildSmartFilename(text: String, ext: String, now: Date = Date(), fallback: String = "长文对话"): SmartName {
         val cleanExt = ext.trimStart('.').lowercase(Locale.US)
-        val title = extractTitle(text)
+        val title = extractTitle(text, fallback)
         val (_, stamp) = formatDateTime(now)
         return SmartName(title, "${title}_${stamp}.$cleanExt")
     }
@@ -191,13 +192,31 @@ object TextParser {
             .replace(Regex("__([^_]+?)__"), "$1")
     }
 
+    private fun splitPipeRow(line: String): List<String> {
+        var s = line.trim()
+        if (s.startsWith("|")) s = s.substring(1)
+        if (s.endsWith("|")) s = s.substring(0, s.length - 1)
+        return s.split("|").map { stripInlineMarkdown(it.trim()) }
+    }
+
+    private fun isPipeSeparator(line: String): Boolean {
+        val cells = splitPipeRow(line)
+        if (cells.size < 2) return false
+        return cells.all { Regex("^:?-{2,}:?$").matches(it) }
+    }
+
+    private fun isTsvLine(line: String): Boolean {
+        return line.contains("\t") && line.split("\t").size >= 2
+    }
+
     fun parseMarkdownToBlocks(rawText: String): List<ContentBlock> {
         val lines = rawText.replace("\r\n", "\n").replace("\r", "\n").split("\n")
         val blocks = mutableListOf<ContentBlock>()
         var i = 0
 
         while (i < lines.size) {
-            val trimmed = lines[i].trim()
+            val line = lines[i]
+            val trimmed = line.trim()
             if (trimmed.isEmpty()) {
                 i++
                 continue
@@ -214,6 +233,30 @@ object TextParser {
                 }
                 if (i < lines.size) i++
                 blocks.add(ContentBlock.Code(lang, codeLines.joinToString("\n")))
+                continue
+            }
+
+            // Markdown pipe table
+            if (trimmed.contains("|") && i + 1 < lines.size && isPipeSeparator(lines[i + 1])) {
+                val headers = splitPipeRow(trimmed)
+                i += 2
+                val rows = mutableListOf<List<String>>()
+                while (i < lines.size && lines[i].trim().isNotEmpty() && lines[i].trim().contains("|")) {
+                    rows.add(splitPipeRow(lines[i]))
+                    i++
+                }
+                blocks.add(ContentBlock.Table(headers, rows))
+                continue
+            }
+
+            // Excel / TSV tab-separated table
+            if (isTsvLine(line) && i + 1 < lines.size && isTsvLine(lines[i + 1])) {
+                val allRows = mutableListOf<List<String>>()
+                while (i < lines.size && isTsvLine(lines[i])) {
+                    allRows.add(lines[i].split("\t").map { stripInlineMarkdown(it.trim()) })
+                    i++
+                }
+                blocks.add(ContentBlock.Table(allRows.first(), allRows.drop(1)))
                 continue
             }
 
@@ -265,7 +308,8 @@ object TextParser {
 
             val para = mutableListOf<String>()
             while (i < lines.size) {
-                val curTrim = lines[i].trim()
+                val cur = lines[i]
+                val curTrim = cur.trim()
                 if (
                     curTrim.isEmpty() ||
                     curTrim.startsWith("```") ||
@@ -273,16 +317,76 @@ object TextParser {
                     Regex("^#{1,4}\\s+").containsMatchIn(curTrim) ||
                     curTrim.startsWith(">") ||
                     Regex("^[-*•]\\s+").containsMatchIn(curTrim) ||
-                    Regex("^\\d+[.)、]\\s+").containsMatchIn(curTrim)
+                    Regex("^\\d+[.)、]\\s+").containsMatchIn(curTrim) ||
+                    (curTrim.contains("|") && i + 1 < lines.size && isPipeSeparator(lines[i + 1])) ||
+                    (isTsvLine(cur) && i + 1 < lines.size && isTsvLine(lines[i + 1]))
                 ) {
                     break
                 }
-                para.add(stripInlineMarkdown(lines[i]))
+                para.add(stripInlineMarkdown(cur))
                 i++
             }
             blocks.add(ContentBlock.Paragraph(para))
         }
 
         return blocks
+    }
+
+    private fun decodeHtmlEntities(str: String): String {
+        return str
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("<[^>]+>"), "")
+            .replace(Regex("[ \\t]+"), " ")
+            .trim()
+    }
+
+    /**
+     * Parses clipboard rich HTML containing <table> (from Chrome, Excel, Feishu, Word, etc.)
+     * into structured blocks so our native vector PDF engine renders crisp tables.
+     */
+    fun parseRichHtmlTablesToBlocks(html: String): List<ContentBlock>? {
+        if (!Regex("<table[\\s>]", RegexOption.IGNORE_CASE).containsMatchIn(html)) {
+            return null
+        }
+        val cleaned = html
+            .replace(Regex("<!--[\\s\\S]*?-->"), "")
+            .replace(Regex("<(script|style|head|noscript)[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE), "")
+
+        val blocks = mutableListOf<ContentBlock>()
+        val tableRe = Regex("<table\\b[^>]*>([\\s\\S]*?)</table>", RegexOption.IGNORE_CASE)
+        val trRe = Regex("<tr\\b[^>]*>([\\s\\S]*?)</tr>", RegexOption.IGNORE_CASE)
+        val cellRe = Regex("<t[hd]\\b[^>]*>([\\s\\S]*?)</t[hd]>", RegexOption.IGNORE_CASE)
+
+        var lastEnd = 0
+        for (match in tableRe.findAll(cleaned)) {
+            val before = decodeHtmlEntities(cleaned.substring(lastEnd, match.range.first))
+            if (before.isNotEmpty()) {
+                blocks.addAll(parseMarkdownToBlocks(before))
+            }
+            val tableInner = match.groupValues[1]
+            val matrix = trRe.findAll(tableInner).mapNotNull { tr ->
+                val cells = cellRe.findAll(tr.groupValues[1])
+                    .map { decodeHtmlEntities(it.groupValues[1]) }
+                    .toList()
+                cells.takeIf { it.isNotEmpty() }
+            }.toList()
+
+            if (matrix.isNotEmpty()) {
+                blocks.add(ContentBlock.Table(matrix.first(), matrix.drop(1)))
+            }
+            lastEnd = match.range.last + 1
+        }
+
+        val after = decodeHtmlEntities(cleaned.substring(lastEnd))
+        if (after.isNotEmpty()) {
+            blocks.addAll(parseMarkdownToBlocks(after))
+        }
+        return blocks.takeIf { it.any { b -> b is ContentBlock.Table } }
     }
 }

@@ -90,6 +90,7 @@ jobs:
           merge-multiple: true
       - name: Include signed iOS shortcuts
         run: |
+          cp mobile/ios-shortcut/Paste2File-RichPDF.shortcut release-assets/
           cp mobile/ios-shortcut/Paste2File-PDF.shortcut release-assets/
           cp mobile/ios-shortcut/Paste2File-TXT.shortcut release-assets/
           ls -lh release-assets
@@ -98,13 +99,18 @@ jobs:
         with:
           generate_release_notes: true
           body: |
-            ## Paste2File 全平台版（Mac / Windows / iPhone / 安卓 / 手机免安装网页版）
+            ## Paste2File v1.2.0 · 全平台支持保留表格与图片原格式
 
-            把剪贴板里的大段对话、AI 回答或长文章，一键转为排版清爽的 **PDF** 或极简 **TXT** 小文件发给微信好友——**完全不修改微信客户端，零封号风险**。
+            把剪贴板里的大段对话、**网页/Word/Excel 表格、图文混排、截图**，一键转为排版清爽的 **PDF** 或极简 **TXT** 小文件发给微信好友——**完全不修改微信客户端，零封号风险**。
+
+            ### 本版核心升级
+            - **电脑端（Mac & Windows）**：智能保留富文本表格（边框/合并单元格）、内嵌与网页图片、Markdown/Excel 表格，以及纯截图直接转 PDF；
+            - **手机免安装网页版（PWA）**：支持绘制网格表格、富文本表格粘贴、以及粘贴/选取手机图片一起合成 PDF；
+            - **iPhone 快捷指令**：新增苹果签名 **`Paste2File-RichPDF.shortcut`**，直接保真转换剪贴板图文表格；
+            - **安卓原生 App**：支持原生矢量网格表格、剪贴板富文本表格、相册选图与直接分享图片转 PDF。
 
             ### 1. 免安装手机网页版（iPhone & 安卓通用，打开即用）
             👉 **https://sjw20051.github.io/Paste2File/**
-            （打开后可添加到手机主屏幕，100% 手机本地离线转换，直接调起系统分享发微信！）
 
             ### 2. 下载各平台安装包 / 快捷指令
 
@@ -114,9 +120,10 @@ jobs:
             | **Mac（Intel 芯片）** | `Paste2File-*-mac-x64.zip` | 解压后双击 `Paste2File.app` |
             | **Windows（推荐免安装绿色版）** | `Paste2File-*-win-portable-x64.exe` | 双击直接运行，无需安装 |
             | **Windows（标准安装版）** | `Paste2File-*-win-setup-x64.exe` | 带安装向导与桌面快捷方式 |
-            | **安卓手机（原生 App）** | `Paste2File-*-android.apk` | 安装后支持下拉快捷开关 / 选中文字直出文件发微信 |
-            | **iPhone 快捷指令（PDF 版）** | `Paste2File-PDF.shortcut` | 导入后可绑“轻点背面两下”，敲两下手机背面秒转 PDF |
-            | **iPhone 快捷指令（TXT 版）** | `Paste2File-TXT.shortcut` | 导入后一键把剪贴板长文转 TXT 分享给微信 |
+            | **安卓手机（原生 App）** | `Paste2File-*-android.apk` | 支持下拉开关 / 选中直转 / 矢量表格与图片转 PDF |
+            | **iPhone 快捷指令（图文表格保真版）** | `Paste2File-RichPDF.shortcut` | 推荐！原格式保留网页表格、备忘录图文与截图 |
+            | **iPhone 快捷指令（纯文美化 PDF）** | `Paste2File-PDF.shortcut` | 纯文字长对话套阅读卡片排版生成 PDF |
+            | **iPhone 快捷指令（极简 TXT）** | `Paste2File-TXT.shortcut` | 剪贴板长文一键转 TXT 分享给微信 |
 
             > **Mac 首次打开提示**：由于开源个人软件未购买苹果商业签名，首次双击如提示“无法验证开发者”，右键点击 `Paste2File.app` → 选择「打开」即可。
           files: |

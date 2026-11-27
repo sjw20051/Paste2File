@@ -41,6 +41,34 @@ class TextParserTest {
     }
 
     @Test
+    fun parseMarkdownToBlocks_parsesMarkdownTableAndTsvTable() {
+        val md = "| 方案 | 预算 |\n| --- | --- |\n| 方案A | 150元 |\n| 方案B | 180元 |"
+        val blocks = TextParser.parseMarkdownToBlocks(md)
+        val tbl = blocks.filterIsInstance<ContentBlock.Table>().firstOrNull()
+        assertNotNull(tbl)
+        assertEquals(listOf("方案", "预算"), tbl!!.headers)
+        assertEquals(2, tbl.rows.size)
+
+        val tsv = "姓名\t得分\n张三\t95\n李四\t88"
+        val tsvBlocks = TextParser.parseMarkdownToBlocks(tsv)
+        val tsvTbl = tsvBlocks.filterIsInstance<ContentBlock.Table>().firstOrNull()
+        assertNotNull(tsvTbl)
+        assertEquals(listOf("姓名", "得分"), tsvTbl!!.headers)
+        assertEquals(listOf("张三", "95"), tsvTbl.rows[0])
+    }
+
+    @Test
+    fun parseRichHtmlTablesToBlocks_extractsHtmlTableCleanly() {
+        val html = "<div><p>对比表</p><table><tr><th>项目</th><th>费用</th></tr><tr><td>交通</td><td>60元</td></tr></table></div>"
+        val blocks = TextParser.parseRichHtmlTablesToBlocks(html)
+        assertNotNull(blocks)
+        val tbl = blocks!!.filterIsInstance<ContentBlock.Table>().firstOrNull()
+        assertNotNull(tbl)
+        assertEquals(listOf("项目", "费用"), tbl!!.headers)
+        assertEquals(listOf("交通", "60元"), tbl.rows[0])
+    }
+
+    @Test
     fun formatTxtContent_includesUtf8BomAndCrlf() {
         val out = TextParser.formatTxtContent("第一行\n第二行")
         assertTrue(out.startsWith("\uFEFF"))

@@ -5,6 +5,7 @@ const DEFAULT_SETTINGS = {
   format: 'pdf', // 'pdf' | 'txt'
   pdfStyle: 'mobile', // 'mobile' | 'a4'
   detectDialogue: true,
+  preserveRichFormat: true, // smart-preserve HTML tables & images from clipboard
   shortcut: 'CommandOrControl+Shift+V',
   autoPaste: true,
   cleanupDays: 7, // 7 | 30 | 0 (never)
@@ -96,6 +97,7 @@ class Store {
     if (patch.format === 'pdf' || patch.format === 'txt') next.format = patch.format;
     if (patch.pdfStyle === 'mobile' || patch.pdfStyle === 'a4') next.pdfStyle = patch.pdfStyle;
     if (typeof patch.detectDialogue === 'boolean') next.detectDialogue = patch.detectDialogue;
+    if (typeof patch.preserveRichFormat === 'boolean') next.preserveRichFormat = patch.preserveRichFormat;
     if (typeof patch.autoPaste === 'boolean') next.autoPaste = patch.autoPaste;
     if (typeof patch.openAtLogin === 'boolean') next.openAtLogin = patch.openAtLogin;
     if (typeof patch.showNotification === 'boolean') next.showNotification = patch.showNotification;

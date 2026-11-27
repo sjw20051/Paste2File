@@ -3,26 +3,21 @@ const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow } = require('electron');
 
-const SAMPLE_TEXT = `我：周末聚餐和活动方案太长了，直接发微信群太刷屏，帮我整理一下发成文件吧。
+const SAMPLE_TEXT = `我：周末聚餐和活动方案太长了，顺便把两个方案的费用做个表格对比吧。
 
-AI：没问题！已经为你梳理好清晰版本，群里点开文件一眼看完：
+AI：没问题！已经为你梳理好清晰表格与流程：
 
-### 一、时间与地点
-- **时间**：本周六 14:30 集合，18:00 聚餐
-- **地点**：市中心创意园东门咖啡馆
+### 一、费用对比表
 
-### 二、活动流程
-1. 下午先喝咖啡、聊聊近期近况与项目想法；
-2. 傍晚步行 5 分钟到旁边的川菜馆聚餐；
+| 对比项 | 方案 A（露营） | 方案 B（城市慢游） |
+| --- | --- | --- |
+| 时间 | 周六 09:00 | 周六 14:30 |
+| 人均交通 | 60 元 | 20 元 |
+| 人均餐饮 | 150 元 | 180 元 |
 
-\`\`\`python
-total = 60 + 150
-print("人均预算:", total)
-\`\`\`
+> 提示：手机网页版现在支持网格表格与图片合成 PDF！
 
-> 提示：手机网页版纯前端 100% 本地生成，不上传任何隐私数据！
-
-我：太赞了，马上发群里！`;
+我：太赞了！`;
 
 app.on('window-all-closed', () => {});
 
@@ -30,6 +25,8 @@ app.whenReady().then(async () => {
   const outDir = path.join(__dirname, 'tmp-pwa');
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
+
+  const iconDataUrl = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'docs', 'icon-192.png')).toString('base64');
 
   const win = new BrowserWindow({
     show: false,
@@ -44,14 +41,18 @@ app.whenReady().then(async () => {
   try {
     await win.loadFile(path.join(__dirname, '..', 'docs', 'index.html'));
     const res = await win.webContents.executeJavaScript(`
-      (() => {
-        const pdf = window.Paste2FilePdfEngine.renderTextToPdf(${JSON.stringify(SAMPLE_TEXT)}, {
+      (async () => {
+        const pdf = await window.Paste2FilePdfEngine.renderTextToPdf(${JSON.stringify(SAMPLE_TEXT)}, {
           pdfStyle: 'mobile',
-          detectDialogue: true
+          detectDialogue: true,
+          images: [${JSON.stringify(iconDataUrl)}]
         });
-        const a4 = window.Paste2FilePdfEngine.renderTextToPdf(${JSON.stringify(SAMPLE_TEXT)}, {
-          pdfStyle: 'a4',
-          detectDialogue: false
+        const richHtml = '<h3>网页表格测试</h3><table><tr><th>项目</th><th>金额</th></tr><tr><td>交通</td><td>60元</td></tr><tr><td>餐饮</td><td>150元</td></tr></table>';
+        const richPdf = await window.Paste2FilePdfEngine.renderTextToPdf('网页表格测试', {
+          pdfStyle: 'mobile',
+          preserveRichFormat: true,
+          richHtml,
+          images: [${JSON.stringify(iconDataUrl)}]
         });
         const binToBase64 = (u8) => {
           let s = '';
@@ -62,28 +63,26 @@ app.whenReady().then(async () => {
           mobileName: pdf.fileName,
           mobilePages: pdf.pageCount,
           mobileBase64: binToBase64(pdf.pdfBytes),
-          a4Name: a4.fileName,
-          a4Pages: a4.pageCount,
-          a4Base64: binToBase64(a4.pdfBytes)
+          richName: richPdf.fileName,
+          richPages: richPdf.pageCount,
+          richBase64: binToBase64(richPdf.pdfBytes)
         };
       })();
     `);
 
     const mobileBuf = Buffer.from(res.mobileBase64, 'base64');
-    const a4Buf = Buffer.from(res.a4Base64, 'base64');
+    const richBuf = Buffer.from(res.richBase64, 'base64');
 
     assert(mobileBuf.slice(0, 5).toString('ascii') === '%PDF-', 'PWA mobile PDF header invalid');
-    assert(a4Buf.slice(0, 5).toString('ascii') === '%PDF-', 'PWA A4 PDF header invalid');
+    assert(richBuf.slice(0, 5).toString('ascii') === '%PDF-', 'PWA rich PDF header invalid');
     assert(mobileBuf.length > 10000, 'PWA mobile PDF unexpectedly tiny');
-    assert(a4Buf.length > 10000, 'PWA A4 PDF unexpectedly tiny');
+    assert(richBuf.length > 10000, 'PWA rich PDF unexpectedly tiny');
 
-    const mobilePath = path.join(outDir, 'pwa-mobile-test.pdf');
-    const a4Path = path.join(outDir, 'pwa-a4-test.pdf');
-    fs.writeFileSync(mobilePath, mobileBuf);
-    fs.writeFileSync(a4Path, a4Buf);
+    fs.writeFileSync(path.join(outDir, 'pwa-table-img.pdf'), mobileBuf);
+    fs.writeFileSync(path.join(outDir, 'pwa-rich-html.pdf'), richBuf);
 
-    console.log(`PWA mobile PDF OK: ${res.mobileName} (${res.mobilePages} pages, ${mobileBuf.length} bytes)`);
-    console.log(`PWA A4 PDF OK: ${res.a4Name} (${res.a4Pages} pages, ${a4Buf.length} bytes)`);
+    console.log(`PWA table+img PDF OK: ${res.mobileName} (${res.mobilePages} pages, ${mobileBuf.length} bytes)`);
+    console.log(`PWA rich HTML PDF OK: ${res.richName} (${res.richPages} pages, ${richBuf.length} bytes)`);
     console.log('PWA E2E test PASSED!');
     app.exit(0);
   } catch (err) {

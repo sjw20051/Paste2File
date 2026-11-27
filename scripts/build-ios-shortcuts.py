@@ -357,6 +357,105 @@ def build_txt_shortcut_plist() -> dict:
     }
 
 
+def build_rich_pdf_shortcut_plist() -> dict:
+    """Direct native Apple Make PDF shortcut: preserves rich HTML tables, styled notes & images."""
+    u_clip = uid()
+    u_date_stamp = uid()
+    u_pdf = uid()
+    u_named = uid()
+    g_if = uid()
+
+    actions = [
+        {
+            "WFWorkflowActionIdentifier": "is.workflow.actions.getclipboard",
+            "WFWorkflowActionParameters": {"UUID": u_clip},
+        },
+        {
+            "WFWorkflowActionIdentifier": "is.workflow.actions.conditional",
+            "WFWorkflowActionParameters": {
+                "GroupingIdentifier": g_if,
+                "WFCondition": 100,
+                "WFControlFlowMode": 0,
+                "WFInput": {
+                    "Type": "Variable",
+                    "Variable": action_output_var(u_clip, "剪贴板"),
+                },
+            },
+        },
+        {
+            "WFWorkflowActionIdentifier": "is.workflow.actions.makepdf",
+            "WFWorkflowActionParameters": {
+                "UUID": u_pdf,
+                "WFInput": action_output_var(u_clip, "剪贴板"),
+            },
+        },
+        {
+            "WFWorkflowActionIdentifier": "is.workflow.actions.format.date",
+            "WFWorkflowActionParameters": {
+                "UUID": u_date_stamp,
+                "WFDateFormat": "MMdd_HHmm",
+                "WFDateFormatStyle": "Custom",
+            },
+        },
+        {
+            "WFWorkflowActionIdentifier": "is.workflow.actions.setitemname",
+            "WFWorkflowActionParameters": {
+                "UUID": u_named,
+                "WFInput": action_output_var(u_pdf, "PDF"),
+                "WFName": token_str(
+                    "图文表格_{{STAMP}}",
+                    {"STAMP": action_output_inline(u_date_stamp, "格式化日期")},
+                ),
+            },
+        },
+        {
+            "WFWorkflowActionIdentifier": "is.workflow.actions.share",
+            "WFWorkflowActionParameters": {
+                "WFInput": action_output_var(u_named, "重新命名的项目"),
+            },
+        },
+        {
+            "WFWorkflowActionIdentifier": "is.workflow.actions.conditional",
+            "WFWorkflowActionParameters": {
+                "GroupingIdentifier": g_if,
+                "WFControlFlowMode": 1,
+            },
+        },
+        {
+            "WFWorkflowActionIdentifier": "is.workflow.actions.notification",
+            "WFWorkflowActionParameters": {
+                "WFNotificationActionTitle": "Paste2File：剪贴板为空",
+                "WFNotificationActionBody": "请先复制网页表格、图文内容或截图，再轻点背面触发。",
+            },
+        },
+        {
+            "WFWorkflowActionIdentifier": "is.workflow.actions.conditional",
+            "WFWorkflowActionParameters": {
+                "GroupingIdentifier": g_if,
+                "WFControlFlowMode": 2,
+            },
+        },
+    ]
+
+    return {
+        "WFWorkflowMinimumClientVersion": 900,
+        "WFWorkflowMinimumClientVersionString": "900",
+        "WFWorkflowClientVersion": "2302.0.4",
+        "WFWorkflowIcon": {
+            "WFWorkflowIconStartColor": 4292093695,
+            "WFWorkflowIconGlyphNumber": 59722,
+        },
+        "WFWorkflowImportQuestions": [],
+        "WFWorkflowInputContentItemClasses": [
+            "WFRichTextContentItem",
+            "WFImageContentItem",
+            "WFStringContentItem",
+        ],
+        "WFWorkflowTypes": ["NCWidget", "WatchKit"],
+        "WFWorkflowActions": actions,
+    }
+
+
 def write_and_sign(plist_data: dict, name: str):
     unsigned_path = os.path.join(OUT_DIR, f"{name}.unsigned.shortcut")
     signed_path = os.path.join(OUT_DIR, f"{name}.shortcut")
@@ -372,4 +471,5 @@ def write_and_sign(plist_data: dict, name: str):
 
 if __name__ == "__main__":
     write_and_sign(build_pdf_shortcut_plist(), "Paste2File-PDF")
+    write_and_sign(build_rich_pdf_shortcut_plist(), "Paste2File-RichPDF")
     write_and_sign(build_txt_shortcut_plist(), "Paste2File-TXT")

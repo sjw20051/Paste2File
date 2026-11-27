@@ -15,7 +15,8 @@ const {
 } = require('electron');
 
 const { Store, ALLOWED_SHORTCUTS } = require('./settings');
-const { generateFileFromText, cleanupOldFiles } = require('./fileGenerator');
+const { generateFileFromContent, cleanupOldFiles } = require('./fileGenerator');
+const { stripHtmlTags } = require('./textParser');
 const {
   copyFileToClipboard,
   copyFileAndPaste,
@@ -121,15 +122,44 @@ function syncLoginItemSetting() {
   }
 }
 
-async function handleConvertText(rawText, { autoPaste = false, openAfter = false, source = 'manual' } = {}) {
-  const text = String(rawText || '');
-  if (!text.trim()) {
+function readClipboardPayload() {
+  const text = clipboard.readText() || '';
+  const html = clipboard.readHTML() || '';
+  const images = [];
+  try {
+    const img = clipboard.readImage();
+    if (img && !img.isEmpty()) {
+      images.push(img.toDataURL());
+    }
+  } catch (_) {
+    // Ignore unsupported image format
+  }
+  return { text, html, images };
+}
+
+async function handleConvertContent(payload, { autoPaste = false, openAfter = false, source = 'manual' } = {}) {
+  const text = String(payload?.text || '');
+  const html = String(payload?.html || '');
+  const images = Array.isArray(payload?.images) ? payload.images.filter(Boolean) : [];
+  const settings = store.getSettings();
+
+  const hasText = Boolean(text.trim() || stripHtmlTags(html).trim());
+  const hasImages = images.length > 0 || /<img[\s>]/i.test(html);
+
+  if (!hasText && !hasImages) {
     const msg = source === 'hotkey'
-      ? '剪贴板里没有检测到文字，请先复制一段文字再按快捷键。'
-      : '内容为空，请先输入或复制一段文字。';
-    sendNotification('没有可转换的文字', msg);
+      ? '剪贴板里没有检测到文字、表格或图片，请先复制内容再按快捷键。'
+      : '内容为空，请先输入或粘贴文字、表格或图片。';
+    sendNotification('没有可转换的内容', msg);
     sendToastToWindow('warn', msg);
-    return { ok: false, reason: 'EMPTY_TEXT', message: msg };
+    return { ok: false, reason: 'EMPTY_CONTENT', message: msg };
+  }
+
+  if (settings.format === 'txt' && !hasText && hasImages) {
+    const msg = '剪贴板里是图片，TXT 纯文本不支持图片，请先切换到 PDF 格式再试。';
+    sendNotification('TXT 格式不支持图片', msg);
+    sendToastToWindow('warn', msg);
+    return { ok: false, reason: 'IMAGE_NOT_SUPPORTED_IN_TXT', message: msg };
   }
 
   if (isConverting) {
@@ -138,10 +168,15 @@ async function handleConvertText(rawText, { autoPaste = false, openAfter = false
 
   isConverting = true;
   try {
-    const settings = store.getSettings();
-    const generated = await generateFileFromText(text, store.outputDir, settings, new Date());
+    const generated = await generateFileFromContent(
+      { text, html, images },
+      store.outputDir,
+      settings,
+      new Date()
+    );
 
-    const charCount = text.replace(/\s/g, '').length;
+    const plainForStats = text.trim() || stripHtmlTags(html).trim();
+    const charCount = plainForStats.replace(/\s/g, '').length;
     const historyItem = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       title: generated.title,
@@ -149,14 +184,14 @@ async function handleConvertText(rawText, { autoPaste = false, openAfter = false
       filePath: generated.filePath,
       format: generated.format,
       pdfStyle: generated.pdfStyle || null,
+      mode: generated.mode || null,
       charCount,
       sizeBytes: generated.sizeBytes,
       createdAt: new Date().toISOString(),
-      previewText: text.trim().replace(/\s+/g, ' ').slice(0, 90)
+      previewText: plainForStats.replace(/\s+/g, ' ').slice(0, 90) || (hasImages ? '[图片文档]' : '')
     };
     store.addHistory(historyItem);
 
-    // Opportunistic cleanup of expired files
     cleanupOldFiles(store.outputDir, settings.cleanupDays);
 
     let bridgeResult = { ok: true, copied: false, pasted: false, accessibility: true, reason: null };
@@ -171,18 +206,23 @@ async function handleConvertText(rawText, { autoPaste = false, openAfter = false
 
     const sizeText = formatBytes(generated.sizeBytes);
     const pasteKey = isMac ? 'Command + V' : 'Ctrl + V';
+    const richHint = generated.mode === 'rich-html'
+      ? '（已保留原表格/图文排版）'
+      : generated.mode === 'image'
+        ? '（图片已转为 PDF）'
+        : '';
     let userMessage = '';
 
     if (openAfter) {
-      userMessage = `已生成 ${generated.fileName}（${sizeText}），已打开预览并复制到剪贴板。`;
+      userMessage = `已生成 ${generated.fileName}（${sizeText}）${richHint}，已打开预览并复制到剪贴板。`;
     } else if (bridgeResult.pasted) {
-      userMessage = `已生成 ${generated.fileName}（${sizeText}）并自动粘贴，按回车即可发送！`;
+      userMessage = `已生成 ${generated.fileName}（${sizeText}）${richHint}并自动粘贴，按回车即可发送！`;
       sendNotification('已转为文件并粘贴', `${generated.fileName}（${sizeText}）`);
     } else if (bridgeResult.copied && bridgeResult.reason === 'NO_ACCESSIBILITY') {
-      userMessage = `已生成 ${generated.fileName}（${sizeText}）并放入剪贴板，请按一次 ${pasteKey} 粘贴（开启辅助功能后可自动粘贴）。`;
+      userMessage = `已生成 ${generated.fileName}（${sizeText}）${richHint}并放入剪贴板，请按一次 ${pasteKey} 粘贴（开启辅助功能后可自动粘贴）。`;
       sendNotification('文件已放进剪贴板', `请按一次 ${pasteKey} 粘贴 ${generated.fileName}`);
     } else if (bridgeResult.copied) {
-      userMessage = `已生成 ${generated.fileName}（${sizeText}）并放入剪贴板，按 ${pasteKey} 即可发给微信好友！`;
+      userMessage = `已生成 ${generated.fileName}（${sizeText}）${richHint}并放入剪贴板，按 ${pasteKey} 即可发给微信好友！`;
       sendNotification('文件已放进剪贴板', `${generated.fileName}（${sizeText}），按 ${pasteKey} 粘贴`);
     } else {
       userMessage = `文件已生成：${generated.fileName}，但写入剪贴板失败（${bridgeResult.reason || '未知原因'}）。`;
@@ -208,12 +248,12 @@ async function handleConvertText(rawText, { autoPaste = false, openAfter = false
   }
 }
 
-async function handleConvertClipboard({ fromHotkey = false, autoPaste = null } = {}) {
-  const text = clipboard.readText();
+async function handleConvertClipboard({ fromHotkey = false, autoPaste = null, openAfter = false } = {}) {
+  const payload = readClipboardPayload();
   const shouldAutoPaste = autoPaste !== null ? autoPaste : fromHotkey;
-  return handleConvertText(text, {
+  return handleConvertContent(payload, {
     autoPaste: shouldAutoPaste,
-    openAfter: false,
+    openAfter,
     source: fromHotkey ? 'hotkey' : 'clipboard'
   });
 }
@@ -264,7 +304,7 @@ function rebuildTrayMenu() {
 
   const menu = Menu.buildFromTemplate([
     {
-      label: `⚡ 立即转换剪贴板文字 (${shortcutLabel})`,
+      label: `⚡ 立即转换剪贴板内容 (${shortcutLabel})`,
       click: () => handleConvertClipboard({ fromHotkey: false, autoPaste: false })
     },
     { type: 'separator' },
@@ -272,7 +312,7 @@ function rebuildTrayMenu() {
       label: '输出文件格式',
       submenu: [
         {
-          label: 'PDF 文档（推荐 · 排版精美）',
+          label: 'PDF 文档（推荐 · 支持表格与图片）',
           type: 'radio',
           checked: settings.format === 'pdf',
           click: async () => {
@@ -304,7 +344,7 @@ function rebuildTrayMenu() {
           }
         },
         {
-          label: '标准文档 A4 版（适合电脑与打印）',
+          label: '标准文档 A4 版（适合宽表格与打印）',
           type: 'radio',
           checked: settings.pdfStyle === 'a4',
           click: async () => {
@@ -313,6 +353,15 @@ function rebuildTrayMenu() {
           }
         }
       ]
+    },
+    {
+      label: '智能保留富文本表格与图片',
+      type: 'checkbox',
+      checked: settings.preserveRichFormat,
+      click: async (menuItem) => {
+        store.updateSettings({ preserveRichFormat: menuItem.checked });
+        await broadcastState();
+      }
     },
     {
       label: '按快捷键后自动粘贴到当前窗口',
@@ -367,7 +416,7 @@ function createMainWindow() {
   const iconPath = getAssetPath('icon.png');
   mainWindow = new BrowserWindow({
     width: 820,
-    height: 700,
+    height: 720,
     minWidth: 700,
     minHeight: 580,
     title: 'Paste2File · 长文转文件助手',
@@ -438,18 +487,24 @@ function setupIpc() {
   ipcMain.handle('convert-clipboard', async (_, options = {}) => {
     return handleConvertClipboard({
       fromHotkey: false,
-      autoPaste: Boolean(options.autoPaste)
+      autoPaste: Boolean(options.autoPaste),
+      openAfter: Boolean(options.openAfter)
     });
   });
 
   ipcMain.handle('convert-custom-text', async (_, payload = {}) => {
-    const text = payload.text || '';
-    const openAfter = Boolean(payload.openAfter);
-    return handleConvertText(text, {
-      autoPaste: false,
-      openAfter,
-      source: 'playground'
-    });
+    return handleConvertContent(
+      {
+        text: payload.text || '',
+        html: payload.html || '',
+        images: Array.isArray(payload.images) ? payload.images : []
+      },
+      {
+        autoPaste: false,
+        openAfter: Boolean(payload.openAfter),
+        source: 'playground'
+      }
+    );
   });
 
   ipcMain.handle('copy-history-file', async (_, filePath) => {

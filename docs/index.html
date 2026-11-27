@@ -62,19 +62,33 @@
     <!-- Text input & preview -->
     <section class="card">
       <div class="card-head">
-        <h2>粘贴或编辑文字</h2>
+        <h2>粘贴文字、表格或图片</h2>
         <div class="mini-actions">
-          <button type="button" id="btnSample" class="btn btn-ghost btn-sm">示例对话</button>
+          <button type="button" id="btnSample" class="btn btn-ghost btn-sm">含表格示例</button>
           <button type="button" id="btnClear" class="btn btn-ghost btn-sm">清空</button>
         </div>
+      </div>
+
+      <div id="richBadge" class="rich-badge hidden">
+        <span id="richBadgeText">✨ 已识别富文本表格，生成 PDF 时自动保留</span>
+        <button type="button" id="btnClearRich" class="link-btn">改用纯文字</button>
       </div>
 
       <textarea
         id="textInput"
         class="editor"
         rows="8"
-        placeholder="把大段聊天记录、AI 回答或长文章粘贴到这里..."
+        placeholder="把大段聊天记录、Markdown/网页表格或截图粘贴到这里..."
       ></textarea>
+
+      <div class="image-picker-row">
+        <label class="btn btn-ghost btn-sm img-pick-label" for="imgFileInput">
+          🖼️ 添加图片 / 截图合成 PDF
+        </label>
+        <input id="imgFileInput" type="file" accept="image/*" multiple class="hidden" />
+        <span id="imgCountText" class="muted"></span>
+      </div>
+      <div id="imageThumbs" class="thumb-list hidden"></div>
 
       <div class="meta-bar">
         <span id="charCount">0 字</span>

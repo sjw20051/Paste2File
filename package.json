@@ -1,7 +1,7 @@
 {
   "name": "paste2file",
   "productName": "Paste2File",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "长文转文件助手：一键把剪贴板长文本转为精美 PDF 或 TXT 文件并粘贴到微信",
   "author": "sjw20051",
   "license": "MIT",

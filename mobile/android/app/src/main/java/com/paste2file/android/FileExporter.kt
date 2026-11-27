@@ -1,14 +1,18 @@
 package com.paste2file.android
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.net.Uri
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -17,9 +21,8 @@ import java.io.FileOutputStream
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
-
-private class PdfRowItem(val height: Float, val draw: (Canvas, Float) -> Unit)
 
 data class ExportedFile(
     val file: File,
@@ -33,6 +36,12 @@ private data class RolePalette(
     val border: Int,
     val accent: Int,
     val speakerColor: Int
+)
+
+private class PdfRowItem(
+    val height: Float,
+    val repeatHeader: PdfRowItem? = null,
+    val draw: (Canvas, Float) -> Unit
 )
 
 object FileExporter {
@@ -63,7 +72,31 @@ object FileExporter {
         )
     )
 
-    fun export(context: Context, rawText: String, prefs: AppPrefs): ExportedFile {
+    fun decodeSampledBitmap(context: Context, uri: Uri, maxDim: Int = 1400): Bitmap? {
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, opts)
+            }
+        }.getOrNull()
+    }
+
+    fun export(
+        context: Context,
+        rawText: String,
+        prefs: AppPrefs,
+        richHtml: String? = null,
+        imageUris: List<Uri> = emptyList()
+    ): ExportedFile {
         val outputDir = File(context.cacheDir, "generated").apply { mkdirs() }
         cleanupOldFiles(outputDir, 7)
 
@@ -71,7 +104,12 @@ object FileExporter {
         return if (prefs.format == "txt") {
             exportTxt(rawText, outputDir, now)
         } else {
-            exportPdf(rawText, outputDir, prefs, now)
+            val bitmaps = imageUris.mapNotNull { decodeSampledBitmap(context, it) }
+            try {
+                exportPdf(rawText, outputDir, prefs, now, richHtml, bitmaps)
+            } finally {
+                bitmaps.forEach { runCatching { it.recycle() } }
+            }
         }
     }
 
@@ -105,9 +143,23 @@ object FileExporter {
         return ExportedFile(outFile, smart.title, "txt", "text/plain")
     }
 
-    private fun exportPdf(rawText: String, outputDir: File, prefs: AppPrefs, now: Date): ExportedFile {
+    private fun exportPdf(
+        rawText: String,
+        outputDir: File,
+        prefs: AppPrefs,
+        now: Date,
+        richHtml: String?,
+        bitmaps: List<Bitmap>
+    ): ExportedFile {
         val normalized = rawText.replace("\r\n", "\n").replace("\r", "\n").trim()
-        val smart = TextParser.buildSmartFilename(normalized, "pdf", now)
+        val richBlocks = if (prefs.preserveRichFormat && !richHtml.isNullOrBlank()) {
+            TextParser.parseRichHtmlTablesToBlocks(richHtml)
+        } else {
+            null
+        }
+
+        val fallbackName = if (normalized.isEmpty() && bitmaps.isNotEmpty()) "图片文档" else "长文对话"
+        val smart = TextParser.buildSmartFilename(normalized, "pdf", now, fallbackName)
         val outFile = ensureUniqueFile(outputDir, smart.fileName)
         val (formattedTime, _) = TextParser.formatDateTime(now)
         val charCount = normalized.replace(Regex("\\s"), "").length
@@ -123,6 +175,7 @@ object FileExporter {
         val maxY = pageH - footerAreaH - 10f
 
         val baseSize = if (isMobile) 12.8f else 11.8f
+        val tableFontSize = if (isMobile) 10.2f else 10.5f
 
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#1F2937")
@@ -133,6 +186,16 @@ object FileExporter {
             color = Color.parseColor("#0F172A")
             textSize = baseSize + 1.5f
             typeface = Typeface.DEFAULT_BOLD
+        }
+        val tableHeaderPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#065F46")
+            textSize = tableFontSize
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val tableCellPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1F2937")
+            textSize = tableFontSize
+            typeface = Typeface.DEFAULT
         }
         val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#475569")
@@ -152,8 +215,9 @@ object FileExporter {
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1f
+            strokeWidth = 0.9f
         }
+        val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
         val doc = PdfDocument()
         try {
@@ -184,19 +248,98 @@ object FileExporter {
                 cursorY = marginTop
             }
 
-            fun makeLayout(text: String, paint: TextPaint, widthPx: Int): StaticLayout {
-                val safeWidth = max(40, widthPx)
+            fun makeLayout(text: String, paint: TextPaint, widthPx: Int, mult: Float = 1.38f): StaticLayout {
+                val safeWidth = max(24, widthPx)
                 return StaticLayout.Builder.obtain(text, 0, text.length, paint, safeWidth)
                     .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                    .setLineSpacing(0f, 1.38f)
+                    .setLineSpacing(0f, mult)
                     .setIncludePad(false)
                     .build()
             }
 
+            fun computeColWidths(headers: List<String>, rows: List<List<String>>, totalW: Float): FloatArray {
+                val colCount = max(1, max(headers.size, rows.maxOfOrNull { it.size } ?: 1))
+                val weights = FloatArray(colCount) { 34f }
+                val sample = listOf(headers) + rows.take(15)
+                for (r in sample) {
+                    for (c in 0 until colCount) {
+                        val w = min(200f, tableHeaderPaint.measureText(r.getOrNull(c).orEmpty()) + 14f)
+                        if (w > weights[c]) weights[c] = w
+                    }
+                }
+                val sum = weights.sum().coerceAtLeast(1f)
+                val minCol = min(42f, totalW / colCount)
+                val raw = FloatArray(colCount) { i -> max(minCol, (weights[i] / sum) * totalW) }
+                val rawSum = raw.sum().coerceAtLeast(1f)
+                return FloatArray(colCount) { i -> (raw[i] / rawSum) * totalW }
+            }
+
+            fun buildTableRowItem(
+                cells: List<String>,
+                colWidths: FloatArray,
+                innerX: Float,
+                isHeader: Boolean,
+                rowIndex: Int,
+                headerRef: PdfRowItem?
+            ): PdfRowItem {
+                val padX = 5f
+                val padY = 5f
+                val paint = if (isHeader) tableHeaderPaint else tableCellPaint
+                val layouts = Array(colWidths.size) { c ->
+                    makeLayout(cells.getOrNull(c).orEmpty(), paint, (colWidths[c] - padX * 2).toInt(), 1.25f)
+                }
+                val rowH = (layouts.maxOfOrNull { it.height } ?: 12) + padY * 2
+                val totalW = colWidths.sum()
+
+                return PdfRowItem(rowH, headerRef) { c, y ->
+                    fillPaint.color = when {
+                        isHeader -> Color.parseColor("#ECFDF3")
+                        rowIndex % 2 == 1 -> Color.parseColor("#F8FAFC")
+                        else -> Color.WHITE
+                    }
+                    c.drawRect(innerX, y, innerX + totalW, y + rowH, fillPaint)
+                    strokePaint.color = Color.parseColor("#CBD5E1")
+                    c.drawRect(innerX, y, innerX + totalW, y + rowH, strokePaint)
+
+                    var cx = innerX
+                    for (colIdx in colWidths.indices) {
+                        val cw = colWidths[colIdx]
+                        if (colIdx > 0) {
+                            c.drawLine(cx, y, cx, y + rowH, strokePaint)
+                        }
+                        c.save()
+                        c.translate(cx + padX, y + padY)
+                        layouts[colIdx].draw(c)
+                        c.restore()
+                        cx += cw
+                    }
+                }
+            }
+
             startNewPage()
 
-            val turns = if (prefs.detectDialogue) TextParser.detectDialogueTurns(normalized) else null
+            val turns = if (richBlocks == null && prefs.detectDialogue && normalized.isNotEmpty()) {
+                TextParser.detectDialogueTurns(normalized)
+            } else {
+                null
+            }
             val isDialogue = turns != null && turns.size >= 2
+            val defaultBlocks = if (richBlocks != null) richBlocks else if (!isDialogue && normalized.isNotEmpty()) {
+                TextParser.parseMarkdownToBlocks(normalized)
+            } else {
+                emptyList()
+            }
+            val hasTable = defaultBlocks.any { it is ContentBlock.Table } ||
+                (turns?.any { t -> TextParser.parseMarkdownToBlocks(t.body).any { it is ContentBlock.Table } } == true)
+
+            val badgeText = when {
+                isDialogue -> "对话记录"
+                hasTable && bitmaps.isNotEmpty() -> "图文表格"
+                hasTable -> "表格文档"
+                normalized.isEmpty() && bitmaps.isNotEmpty() -> "图片转 PDF"
+                bitmaps.isNotEmpty() -> "图文阅读"
+                else -> "长文阅读"
+            }
 
             // Draw Header Card
             val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -205,7 +348,13 @@ object FileExporter {
                 typeface = Typeface.DEFAULT_BOLD
             }
             val titleLayout = makeLayout(smart.title, titlePaint, (contentW - 28f).toInt())
-            val headerH = 14f + 22f + titleLayout.height + 24f + 8f
+            val metaParts = mutableListOf(formattedTime)
+            if (charCount > 0) metaParts.add("约 $charCount 字")
+            if (charCount > 0) metaParts.add("约 $readMinutes 分钟")
+            if (bitmaps.isNotEmpty()) metaParts.add("含 ${bitmaps.size} 张图")
+            val metaLayout = makeLayout(metaParts.joinToString(" · "), metaPaint, (contentW - 28f).toInt(), 1.25f)
+
+            val headerH = 14f + 22f + titleLayout.height + 8f + metaLayout.height + 12f
             val headerRect = RectF(marginX, cursorY, marginX + contentW, cursorY + headerH)
 
             fillPaint.shader = LinearGradient(
@@ -217,7 +366,6 @@ object FileExporter {
             strokePaint.color = Color.parseColor("#D9EFE3")
             canvas!!.drawRoundRect(headerRect, 10f, 10f, strokePaint)
 
-            val badgeText = if (isDialogue) "对话记录" else "长文阅读"
             val badgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#067A3C")
                 textSize = 9.8f
@@ -233,18 +381,17 @@ object FileExporter {
             titleLayout.draw(canvas!!)
             canvas!!.restore()
 
-            val metaLine = "生成时间：$formattedTime   约 $charCount 字   预计阅读 $readMinutes 分钟"
-            canvas!!.drawText(metaLine, marginX + 14f, cursorY + 35f + titleLayout.height + 16f, metaPaint)
+            canvas!!.save()
+            canvas!!.translate(marginX + 14f, cursorY + 35f + titleLayout.height + 7f)
+            metaLayout.draw(canvas!!)
+            canvas!!.restore()
 
             cursorY += headerH + 14f
 
-            // Helper to render blocks (optionally wrapped in a dialogue card)
             fun drawBlocks(blocks: List<ContentBlock>, palette: RolePalette?, speaker: String?, time: String?) {
                 val isCard = palette != null
                 val innerX = if (isCard) marginX + 13f else marginX
                 val innerW = (if (isCard) contentW - 25f else contentW).toInt()
-
-                // Flatten blocks into line-level drawable items for clean page splitting
                 val rows = mutableListOf<PdfRowItem>()
 
                 for (blk in blocks) {
@@ -349,6 +496,15 @@ object FileExporter {
                                 c.restore()
                             })
                         }
+                        is ContentBlock.Table -> {
+                            val colWidths = computeColWidths(blk.headers, blk.rows, innerW.toFloat())
+                            val headerRow = buildTableRowItem(blk.headers, colWidths, innerX, true, 0, null)
+                            rows.add(headerRow)
+                            blk.rows.forEachIndexed { rIdx, r ->
+                                rows.add(buildTableRowItem(r, colWidths, innerX, false, rIdx, headerRow))
+                            }
+                            rows.add(PdfRowItem(8f) { _, _ -> })
+                        }
                     }
                 }
 
@@ -366,6 +522,12 @@ object FileExporter {
 
                     val slice = mutableListOf<PdfRowItem>()
                     var sliceH = padTop + headerHNeed
+                    if (!firstChunk && idx < rows.size && rows[idx].repeatHeader != null) {
+                        val rep = rows[idx].repeatHeader!!
+                        slice.add(rep)
+                        sliceH += rep.height
+                    }
+
                     while (idx < rows.size) {
                         val r = rows[idx]
                         if (slice.isNotEmpty() && cursorY + sliceH + r.height + padBottom > maxY) {
@@ -430,9 +592,27 @@ object FileExporter {
                     val blocks = TextParser.parseMarkdownToBlocks(turn.body)
                     drawBlocks(blocks, palette, turn.speaker, turn.time)
                 }
-            } else {
-                val blocks = TextParser.parseMarkdownToBlocks(normalized)
-                drawBlocks(blocks, null, null, null)
+            } else if (defaultBlocks.isNotEmpty()) {
+                drawBlocks(defaultBlocks, null, null, null)
+            }
+
+            // Draw attached / shared images cleanly without slicing
+            val maxImgH = maxY - marginTop - 20f
+            for (bmp in bitmaps) {
+                if (bmp.width <= 0 || bmp.height <= 0) continue
+                val scale = min(contentW / bmp.width.toFloat(), maxImgH / bmp.height.toFloat())
+                val drawW = bmp.width * scale
+                val drawH = bmp.height * scale
+                if (cursorY + drawH + 10f > maxY && cursorY > marginTop + 4f) {
+                    startNewPage()
+                }
+                val imgX = marginX + (contentW - drawW) / 2f
+                val dst = RectF(imgX, cursorY, imgX + drawW, cursorY + drawH)
+                val src = Rect(0, 0, bmp.width, bmp.height)
+                canvas!!.drawBitmap(bmp, src, dst, bitmapPaint)
+                strokePaint.color = Color.parseColor("#E5E7EB")
+                canvas!!.drawRect(dst, strokePaint)
+                cursorY += drawH + 12f
             }
 
             finishCurrentPage()

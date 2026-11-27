@@ -3,6 +3,7 @@ package com.paste2file.android
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -26,33 +27,33 @@ class QuickConvertActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Case 1: Triggered directly from selected text menu
         if (intent?.action == Intent.ACTION_PROCESS_TEXT) {
             val selected = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty()
             handled = true
-            processAndShare(selected)
+            processAndShare(selected, null, emptyList())
         }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // Case 2: Triggered from Quick Settings Tile — Android 10+ requires window focus to read clipboard
         if (hasFocus && !handled) {
             handled = true
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clipText = cm.primaryClip
-                ?.takeIf { it.itemCount > 0 }
-                ?.getItemAt(0)
-                ?.coerceToText(this)
-                ?.toString()
-                .orEmpty()
-            processAndShare(clipText)
+            val item = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+            val clipText = item?.coerceToText(this)?.toString().orEmpty()
+            val clipHtml = item?.htmlText
+            val clipImages = mutableListOf<Uri>()
+            item?.uri?.let { uri ->
+                val mime = contentResolver.getType(uri).orEmpty()
+                if (mime.startsWith("image/")) clipImages.add(uri)
+            }
+            processAndShare(clipText, clipHtml, clipImages)
         }
     }
 
-    private fun processAndShare(rawText: String) {
-        if (rawText.isBlank()) {
-            Toast.makeText(this, "剪贴板里没有文字，请先复制一段对话", Toast.LENGTH_SHORT).show()
+    private fun processAndShare(rawText: String, richHtml: String?, images: List<Uri>) {
+        if (rawText.isBlank() && richHtml.isNullOrBlank() && images.isEmpty()) {
+            Toast.makeText(this, "剪贴板里没有文字、表格或图片", Toast.LENGTH_SHORT).show()
             finish()
             return
         }
@@ -60,7 +61,7 @@ class QuickConvertActivity : AppCompatActivity() {
         scope.launch {
             try {
                 val exported = withContext(Dispatchers.IO) {
-                    FileExporter.export(this@QuickConvertActivity, rawText, prefs)
+                    FileExporter.export(this@QuickConvertActivity, rawText, prefs, richHtml, images)
                 }
                 ShareHelper.shareToWeChatOrApps(this@QuickConvertActivity, exported)
             } catch (e: Exception) {

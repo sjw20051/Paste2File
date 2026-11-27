@@ -30,7 +30,7 @@
     let s = String(raw)
       .replace(/[\u200B-\u200D\uFEFF]/g, '')
       .replace(/https?:\/\/\S+/gi, '')
-      .replace(/^[#>*\-•·\s]+/, '')
+      .replace(/^[#>*\-•·|\s]+/, '')
       .replace(/^\d+[.)、]\s*/, '')
       .replace(/^`+|`+$/g, '')
       .replace(/\*\*(.*?)\*\*/g, '$1')
@@ -52,25 +52,26 @@
     return s;
   }
 
-  function extractTitle(text) {
+  function extractTitle(text, fallback) {
+    const fb = fallback || '长文对话';
     const normalized = String(text || '').replace(/\r\n?/g, '\n');
     const lines = normalized.split('\n');
     for (const rawLine of lines) {
       const trimmed = rawLine.trim();
       if (!trimmed) continue;
-      if (/^[-_=*`~]{3,}$/.test(trimmed)) continue;
+      if (/^[-_=*`~|:\s]{3,}$/.test(trimmed)) continue;
       if (/^.{1,20}\s+(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}\s+)?\d{1,2}:\d{2}(?::\d{2})?$/.test(trimmed)) {
         continue;
       }
       const cleaned = sanitizeTitleForFilename(trimmed);
       if (cleaned.length >= 2) return cleaned;
     }
-    return '长文对话';
+    return fb;
   }
 
-  function buildSmartFilename(text, ext, now) {
+  function buildSmartFilename(text, ext, now, fallback) {
     const cleanExt = String(ext || 'pdf').replace(/^\./, '').toLowerCase();
-    const title = extractTitle(text);
+    const title = extractTitle(text, fallback);
     const { stamp } = formatDateTime(now || new Date());
     return { title, fileName: `${title}_${stamp}.${cleanExt}` };
   }
@@ -178,6 +179,23 @@
       .replace(/__([^_]+?)__/g, '$1');
   }
 
+  function splitPipeRow(line) {
+    let s = line.trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|')) s = s.slice(0, -1);
+    return s.split('|').map((c) => stripInlineMarkdown(c.trim()));
+  }
+
+  function isPipeSeparator(line) {
+    const cells = splitPipeRow(line);
+    if (cells.length < 2) return false;
+    return cells.every((c) => /^:?-{2,}:?$/.test(c));
+  }
+
+  function isTsvLine(line) {
+    return line.includes('\t') && line.split('\t').length >= 2;
+  }
+
   function parseMarkdownToBlocks(rawText) {
     const lines = String(rawText || '').replace(/\r\n?/g, '\n').split('\n');
     const blocks = [];
@@ -202,6 +220,30 @@
         }
         if (i < lines.length) i += 1;
         blocks.push({ type: 'code', lang, text: codeLines.join('\n') });
+        continue;
+      }
+
+      // Markdown pipe table
+      if (trimmed.includes('|') && i + 1 < lines.length && isPipeSeparator(lines[i + 1])) {
+        const headers = splitPipeRow(trimmed);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim() && lines[i].trim().includes('|')) {
+          rows.push(splitPipeRow(lines[i]));
+          i += 1;
+        }
+        blocks.push({ type: 'table', headers, rows });
+        continue;
+      }
+
+      // Excel / TSV table
+      if (isTsvLine(line) && i + 1 < lines.length && isTsvLine(lines[i + 1])) {
+        const allRows = [];
+        while (i < lines.length && isTsvLine(lines[i])) {
+          allRows.push(lines[i].split('\t').map((c) => stripInlineMarkdown(c.trim())));
+          i += 1;
+        }
+        blocks.push({ type: 'table', headers: allRows[0], rows: allRows.slice(1) });
         continue;
       }
 
@@ -264,7 +306,9 @@
           /^#{1,4}\s+/.test(curTrim) ||
           curTrim.startsWith('>') ||
           /^[-*•]\s+/.test(curTrim) ||
-          /^\d+[.)、]\s+/.test(curTrim)
+          /^\d+[.)、]\s+/.test(curTrim) ||
+          (curTrim.includes('|') && i + 1 < lines.length && isPipeSeparator(lines[i + 1])) ||
+          (isTsvLine(cur) && i + 1 < lines.length && isTsvLine(lines[i + 1]))
         ) {
           break;
         }
@@ -277,6 +321,118 @@
     return blocks;
   }
 
+  // Safe DOM-based parser for pasted rich HTML (tables, images, headings, lists)
+  function parseRichHtmlToBlocks(html) {
+    if (typeof DOMParser === 'undefined' || !html) return [];
+    const doc = new DOMParser().parseFromString(String(html), 'text/html');
+    const blocks = [];
+
+    function cleanText(node) {
+      return String(node.textContent || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function walk(el) {
+      if (!el) return;
+      if (el.nodeType === 3) {
+        const t = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (t) blocks.push({ type: 'paragraph', lines: [t] });
+        return;
+      }
+      if (el.nodeType !== 1) return;
+      const tag = el.tagName.toLowerCase();
+      if (['script', 'style', 'noscript', 'iframe', 'svg', 'head', 'meta', 'link'].includes(tag)) {
+        return;
+      }
+
+      if (tag === 'table') {
+        const trNodes = Array.from(el.querySelectorAll('tr'));
+        if (trNodes.length > 0) {
+          const matrix = trNodes
+            .map((tr) =>
+              Array.from(tr.children)
+                .filter((c) => c.tagName.toLowerCase() === 'td' || c.tagName.toLowerCase() === 'th')
+                .map((cell) => cleanText(cell))
+            )
+            .filter((row) => row.length > 0);
+          if (matrix.length > 0) {
+            blocks.push({
+              type: 'table',
+              headers: matrix[0],
+              rows: matrix.slice(1)
+            });
+          }
+        }
+        return;
+      }
+
+      if (tag === 'img') {
+        const src = (el.getAttribute('src') || '').trim();
+        if (/^data:image\//i.test(src)) {
+          blocks.push({ type: 'image', src, alt: el.getAttribute('alt') || '' });
+        }
+        return;
+      }
+
+      if (/^h[1-4]$/.test(tag)) {
+        const t = cleanText(el);
+        if (t) blocks.push({ type: 'heading', level: Number(tag[1]), text: t });
+        return;
+      }
+
+      if (tag === 'pre') {
+        const t = String(el.textContent || '').replace(/\r\n?/g, '\n').trim();
+        if (t) blocks.push({ type: 'code', lang: '', text: t });
+        return;
+      }
+
+      if (tag === 'blockquote') {
+        const t = cleanText(el);
+        if (t) blocks.push({ type: 'quote', lines: [t] });
+        return;
+      }
+
+      if (tag === 'ul') {
+        const items = Array.from(el.children)
+          .filter((c) => c.tagName.toLowerCase() === 'li')
+          .map((li) => cleanText(li))
+          .filter(Boolean);
+        if (items.length) blocks.push({ type: 'ul', items });
+        return;
+      }
+
+      if (tag === 'ol') {
+        const items = Array.from(el.children)
+          .filter((c) => c.tagName.toLowerCase() === 'li')
+          .map((li, idx) => ({ num: String(idx + 1), text: cleanText(li) }))
+          .filter((it) => it.text);
+        if (items.length) blocks.push({ type: 'ol', items });
+        return;
+      }
+
+      if (tag === 'hr') {
+        blocks.push({ type: 'hr' });
+        return;
+      }
+
+      // If container has no nested structural children, emit as a single paragraph
+      const hasNestedBlocks = Boolean(
+        el.querySelector('table, img, h1, h2, h3, h4, ul, ol, pre, blockquote, hr, p, div')
+      );
+      if ((tag === 'p' || tag === 'div' || tag === 'section' || tag === 'article' || tag === 'figure') && !hasNestedBlocks) {
+        const t = cleanText(el);
+        if (t) blocks.push({ type: 'paragraph', lines: [t] });
+        return;
+      }
+
+      Array.from(el.childNodes).forEach(walk);
+    }
+
+    if (doc.body) {
+      Array.from(doc.body.childNodes).forEach(walk);
+    }
+    return blocks;
+  }
+
   const api = {
     formatDateTime,
     sanitizeTitleForFilename,
@@ -284,7 +440,8 @@
     buildSmartFilename,
     formatTxtContent,
     detectDialogueTurns,
-    parseMarkdownToBlocks
+    parseMarkdownToBlocks,
+    parseRichHtmlToBlocks
   };
 
   if (typeof module !== 'undefined' && module.exports) {

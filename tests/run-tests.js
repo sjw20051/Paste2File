@@ -9,6 +9,10 @@ const {
   formatTxtContent,
   detectDialogueTurns,
   renderPdfHtml,
+  renderRichPdfHtml,
+  renderImagesPdfHtml,
+  shouldUseRichHtml,
+  sanitizeRichHtml,
   escapeHtml
 } = require('../src/main/textParser');
 const { Store } = require('../src/main/settings');
@@ -79,6 +83,39 @@ async function run() {
     assert(html.includes('<strong>加粗</strong>'));
     assert(html.includes('class="code-wrap"'));
     assert.strictEqual(escapeHtml('<a>"b"</a>'), '&lt;a&gt;&quot;b&quot;&lt;/a&gt;');
+  });
+
+  await test('Markdown pipe tables and Excel TSV tables render into semantic HTML tables', () => {
+    const md = '| 方案 | 预算 |\n| --- | ---: |\n| 方案A | 150元 |\n| 方案B | 180元 |';
+    const html = renderPdfHtml(md, { pdfStyle: 'mobile', detectDialogue: false, createdAt: fixedDate });
+    assert(html.includes('<table>'));
+    assert(html.includes('<th>方案</th>') || html.includes('style="text-align:left">方案</th>'));
+    assert(html.includes('style="text-align:right">150元</td>'));
+
+    const tsv = '姓名\t得分\n张三\t95\n李四\t88';
+    const tsvHtml = renderPdfHtml(tsv, { pdfStyle: 'a4', detectDialogue: false, createdAt: fixedDate });
+    assert(tsvHtml.includes('<table>'));
+    assert(tsvHtml.includes('张三'));
+  });
+
+  await test('Rich HTML sanitizer preserves tables/colspan/images and strips XSS scripts & chaotic styles', () => {
+    const dirty = '<div><script>alert(1)</script><table style="width:2000px"><tr><th colspan="2" onclick="evil()">汇总</th></tr><tr><td><img src="data:image/png;base64,AAAA" onerror="evil()" /><img src="javascript:alert(1)" /></td><td>100</td></tr></table></div>';
+    assert.strictEqual(shouldUseRichHtml(dirty, '汇总 100'), true);
+    assert.strictEqual(shouldUseRichHtml('<span>我：你好\nAI：你好</span>', '我：你好\nAI：你好'), false);
+
+    const clean = sanitizeRichHtml(dirty);
+    assert(!clean.includes('<script'));
+    assert(!clean.includes('onclick'));
+    assert(!clean.includes('onerror'));
+    assert(!clean.includes('javascript:'));
+    assert(!clean.includes('width:2000px'));
+    assert(clean.includes('colspan="2"'));
+    assert(clean.includes('data:image/png;base64,AAAA'));
+
+    const richDoc = renderRichPdfHtml(clean, { pdfStyle: 'mobile', plainText: '汇总报表', createdAt: fixedDate });
+    assert(richDoc.includes('图文表格'));
+    const imgDoc = renderImagesPdfHtml(['data:image/png;base64,AAAA'], { pdfStyle: 'mobile', createdAt: fixedDate });
+    assert(imgDoc.includes('图片转 PDF'));
   });
 
   await test('Settings store persists updates and validates values', () => {

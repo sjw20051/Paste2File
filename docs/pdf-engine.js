@@ -23,12 +23,13 @@
   function wrapLine(ctx, text, maxWidth) {
     const str = String(text || '');
     if (!str) return [''];
+    const safeMax = Math.max(24, maxWidth);
     const lines = [];
     let current = '';
 
     for (const ch of str) {
       const next = current + ch;
-      if (ctx.measureText(next).width > maxWidth && current) {
+      if (ctx.measureText(next).width > safeMax && current) {
         lines.push(current);
         current = ch;
       } else {
@@ -37,6 +38,15 @@
     }
     if (current) lines.push(current);
     return lines;
+  }
+
+  function loadImageElement(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
   }
 
   function base64ToUint8Array(base64) {
@@ -48,11 +58,10 @@
     return out;
   }
 
-  // Build a spec-compliant PDF 1.4 binary embedding JPEG pages (/DCTDecode)
   function buildPdfFromJpegPages(pages, pageWidthPt, pageHeightPt) {
     const enc = new TextEncoder();
     const chunks = [];
-    const offsets = [0]; // object 0
+    const offsets = [0];
     let byteLen = 0;
 
     function pushBytes(arr) {
@@ -64,27 +73,17 @@
       pushBytes(enc.encode(str));
     }
 
-    // Header (with binary comment marker)
     pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
 
     const totalPages = pages.length;
-    // Object layout:
-    // 1: Catalog
-    // 2: Pages
-    // For each page i (0..N-1):
-    //   pageObjId    = 3 + i * 3
-    //   contentObjId = 4 + i * 3
-    //   imageObjId   = 5 + i * 3
     const pageIds = [];
     for (let i = 0; i < totalPages; i++) {
       pageIds.push(3 + i * 3);
     }
 
-    // Obj 1: Catalog
     offsets.push(byteLen);
     pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
 
-    // Obj 2: Pages
     offsets.push(byteLen);
     pushStr(
       `2 0 obj\n<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${totalPages} >>\nendobj\n`
@@ -100,14 +99,12 @@
       const imageObjId = 5 + i * 3;
       const imgName = `/Im${i}`;
 
-      // Page object
       offsets.push(byteLen);
       pushStr(
         `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${wPt} ${hPt}] ` +
         `/Resources << /XObject << ${imgName} ${imageObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`
       );
 
-      // Content stream drawing the full-page JPEG image
       const drawCmd = `q\n${wPt} 0 0 ${hPt} 0 0 cm\n${imgName} Do\nQ\n`;
       const drawBytes = enc.encode(drawCmd);
       offsets.push(byteLen);
@@ -115,7 +112,6 @@
       pushBytes(drawBytes);
       pushStr('endstream\nendobj\n');
 
-      // Image XObject
       offsets.push(byteLen);
       pushStr(
         `${imageObjId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${page.pxWidth} /Height ${page.pxHeight} ` +
@@ -143,15 +139,54 @@
     return merged;
   }
 
-  function renderTextToPdf(rawText, options) {
+  function computeColumnWidths(ctx, headers, rows, totalWidth, fontSize) {
+    const colCount = Math.max(1, headers.length, ...rows.map((r) => r.length));
+    ctx.font = `600 ${fontSize}px ${FONT_SANS}`;
+    const weights = Array(colCount).fill(36);
+    const sampleRows = [headers, ...rows.slice(0, 15)];
+    for (const row of sampleRows) {
+      for (let c = 0; c < colCount; c++) {
+        const w = Math.min(220, ctx.measureText(String(row[c] || '')).width + 16);
+        if (w > weights[c]) weights[c] = w;
+      }
+    }
+    const sum = weights.reduce((a, b) => a + b, 0) || 1;
+    const minCol = Math.min(44, totalWidth / colCount);
+    const widths = weights.map((w) => Math.max(minCol, (w / sum) * totalWidth));
+    const adjSum = widths.reduce((a, b) => a + b, 0);
+    return widths.map((w) => (w / adjSum) * totalWidth);
+  }
+
+  async function preloadImagesInBlocks(blocks) {
+    const imgCache = new Map();
+    const srcs = [];
+    for (const blk of blocks) {
+      if (blk.type === 'image' && blk.src) srcs.push(blk.src);
+    }
+    await Promise.all(
+      [...new Set(srcs)].map(async (src) => {
+        const el = await loadImageElement(src);
+        if (el) imgCache.set(src, el);
+      })
+    );
+    return imgCache;
+  }
+
+  async function renderTextToPdf(rawText, options) {
     const parser = globalScope.Paste2FileParser;
     const opts = options || {};
     const pdfStyle = opts.pdfStyle === 'a4' ? 'a4' : 'mobile';
     const detectDialogue = opts.detectDialogue !== false;
+    const preserveRichFormat = opts.preserveRichFormat !== false;
+    const richHtml = String(opts.richHtml || '');
+    const extraImages = Array.isArray(opts.images) ? opts.images.filter(Boolean) : [];
     const now = opts.createdAt instanceof Date ? opts.createdAt : new Date();
 
     const normalized = String(rawText || '').replace(/\r\n?/g, '\n').trim();
-    const { title, fileName } = parser.buildSmartFilename(normalized, 'pdf', now);
+    const hasRichTableOrImg = preserveRichFormat && (/<table[\s>]/i.test(richHtml) || /<img[\s>]/i.test(richHtml));
+
+    const fallbackTitle = !normalized && extraImages.length > 0 ? '图片文档' : '长文对话';
+    const { title, fileName } = parser.buildSmartFilename(normalized, 'pdf', now, fallbackTitle);
     const { full: formattedTime } = parser.formatDateTime(now);
     const charCount = normalized.replace(/\s/g, '').length;
     const readMinutes = Math.max(1, Math.round(charCount / 400));
@@ -159,7 +194,7 @@
     const isMobile = pdfStyle === 'mobile';
     const pageWidthPt = isMobile ? 375 : 595.28;
     const pageHeightPt = isMobile ? 605 : 841.89;
-    const dpr = isMobile ? 2.15 : 1.75; // crisp retina output with compact file size
+    const dpr = isMobile ? 2.15 : 1.75;
 
     const marginX = isMobile ? 22 : 42;
     const marginTop = isMobile ? 22 : 38;
@@ -168,10 +203,42 @@
     const maxY = pageHeightPt - footerH - 12;
 
     const baseFontSize = isMobile ? 13 : 12;
-    const baseLineH = isMobile ? 21.5 : 19.8;
+    const baseLineH = isMobile ? 21.2 : 19.5;
+    const tableFontSize = isMobile ? 10.6 : 10.8;
+    const tableLineH = isMobile ? 15.5 : 16;
+
+    // Prepare blocks & preload all images first
+    let mode = 'markdown';
+    let turns = null;
+    let docBlocks = [];
+
+    if (hasRichTableOrImg) {
+      docBlocks = parser.parseRichHtmlToBlocks(richHtml);
+      if (docBlocks.length > 0) {
+        mode = 'rich-html';
+      }
+    }
+
+    if (mode !== 'rich-html') {
+      turns = detectDialogue && normalized ? parser.detectDialogueTurns(normalized) : null;
+      if (turns && turns.length >= 2) {
+        mode = 'dialogue';
+      } else if (normalized) {
+        docBlocks = parser.parseMarkdownToBlocks(normalized);
+      }
+    }
+
+    // Append user-pasted / picked images cleanly
+    const extraImageBlocks = extraImages.map((src, idx) => ({
+      type: 'image',
+      src: typeof src === 'string' ? src : src.dataUrl,
+      alt: `图片 ${idx + 1}`
+    })).filter((b) => b.src);
+
+    const allImageBlocks = [...docBlocks.filter((b) => b.type === 'image'), ...extraImageBlocks];
+    const imageMap = await preloadImagesInBlocks(allImageBlocks);
 
     const canvases = [];
-    let currentCanvas = null;
     let ctx = null;
     let cursorY = marginTop;
 
@@ -185,29 +252,40 @@
       context.fillRect(0, 0, pageWidthPt, pageHeightPt);
       context.textBaseline = 'top';
       canvases.push(c);
-      currentCanvas = c;
       ctx = context;
       cursorY = marginTop;
-    }
-
-    function ensureSpace(neededHeight) {
-      if (cursorY + neededHeight > maxY && cursorY > marginTop + 4) {
-        newPage();
-        return true;
-      }
-      return false;
     }
 
     newPage();
 
     // 1. Header Card
-    const turns = detectDialogue ? parser.detectDialogueTurns(normalized) : null;
-    const isDialogue = Boolean(turns && turns.length >= 2);
+    const hasAnyTable = docBlocks.some((b) => b.type === 'table') ||
+      (turns && turns.some((t) => parser.parseMarkdownToBlocks(t.body).some((b) => b.type === 'table')));
+    const hasAnyImg = allImageBlocks.length > 0;
+    const badgeText = mode === 'dialogue'
+      ? '对话记录'
+      : hasAnyTable && hasAnyImg
+        ? '图文表格'
+        : hasAnyTable
+          ? '表格文档'
+          : !normalized && hasAnyImg
+            ? '图片转 PDF'
+            : hasAnyImg
+              ? '图文阅读'
+              : '长文阅读';
 
     ctx.font = `700 ${isMobile ? 16.5 : 18.5}px ${FONT_SANS}`;
     const titleLines = wrapLine(ctx, title, contentW - 28);
     const titleLineH = isMobile ? 22 : 25;
-    const headerH = 14 + 22 + titleLines.length * titleLineH + 22 + 12;
+
+    ctx.font = `400 10px ${FONT_SANS}`;
+    const metaParts = [formattedTime];
+    if (charCount > 0) metaParts.push(`约 ${charCount.toLocaleString('zh-CN')} 字`);
+    if (charCount > 0) metaParts.push(`约 ${readMinutes} 分钟`);
+    if (hasAnyImg) metaParts.push(`含 ${allImageBlocks.length} 张图`);
+    const metaLines = wrapLine(ctx, metaParts.join(' · '), contentW - 28);
+    const metaLineH = 14.5;
+    const headerH = 14 + 22 + titleLines.length * titleLineH + 6 + metaLines.length * metaLineH + 10;
 
     roundRectPath(ctx, marginX, cursorY, contentW, headerH, 10);
     const grad = ctx.createLinearGradient(marginX, cursorY, marginX + contentW, cursorY + headerH);
@@ -219,8 +297,6 @@
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Badge
-    const badgeText = isDialogue ? '对话记录' : '长文阅读';
     ctx.font = `600 10px ${FONT_SANS}`;
     const badgeW = ctx.measureText(badgeText).width + 14;
     roundRectPath(ctx, marginX + 14, cursorY + 12, badgeW, 18, 9);
@@ -229,7 +305,6 @@
     ctx.fillStyle = '#067a3c';
     ctx.fillText(badgeText, marginX + 21, cursorY + 15.5);
 
-    // Title
     let ty = cursorY + 36;
     ctx.font = `700 ${isMobile ? 16.5 : 18.5}px ${FONT_SANS}`;
     ctx.fillStyle = '#111827';
@@ -238,45 +313,71 @@
       ty += titleLineH;
     }
 
-    // Meta line
-    ctx.font = `400 10.5px ${FONT_SANS}`;
+    ty += 5;
+    ctx.font = `400 10px ${FONT_SANS}`;
     ctx.fillStyle = '#64748b';
-    ctx.fillText(
-      `生成时间：${formattedTime}   约 ${charCount.toLocaleString('zh-CN')} 字   预计阅读 ${readMinutes} 分钟`,
-      marginX + 14,
-      ty + 5
-    );
+    for (const ml of metaLines) {
+      ctx.fillText(ml, marginX + 14, ty);
+      ty += metaLineH;
+    }
 
     cursorY += headerH + 14;
 
-    // 2. Helper to draw markdown blocks inside a given horizontal box (with automatic page splits)
-    function drawBlocks(blocks, boxX, boxW, cardStyle) {
-      // Optional cardStyle = { bg, border, accent, speaker, time }
-      let cardStartY = cursorY;
-      let drewCardHeader = false;
+    // 2. Measure & draw blocks (supports tables & images cleanly across pages)
+    function measureTableRow(cells, colWidths, isHeader) {
+      const padX = 6;
+      const padY = 5;
+      ctx.font = `${isHeader ? '700' : '400'} ${tableFontSize}px ${FONT_SANS}`;
+      let maxLines = 1;
+      const wrappedCols = colWidths.map((w, c) => {
+        const lines = wrapLine(ctx, cells[c] || '', w - padX * 2);
+        if (lines.length > maxLines) maxLines = lines.length;
+        return lines;
+      });
+      return {
+        isHeader,
+        colWidths,
+        wrappedCols,
+        height: maxLines * tableLineH + padY * 2
+      };
+    }
 
-      function openCardSegment(includeHeader) {
-        cardStartY = cursorY;
-        if (cardStyle) {
-          cursorY += 10;
-          if (includeHeader && cardStyle.speaker) {
-            ctx.font = `700 11.5px ${FONT_SANS}`;
-            ctx.fillStyle = cardStyle.speakerColor;
-            ctx.fillText(cardStyle.speaker, boxX + 13, cursorY);
-            if (cardStyle.time) {
-              ctx.font = `400 10px ${FONT_SANS}`;
-              ctx.fillStyle = '#94a3b8';
-              const tw = ctx.measureText(cardStyle.time).width;
-              ctx.fillText(cardStyle.time, boxX + boxW - 12 - tw, cursorY + 1);
-            }
-            cursorY += 20;
-            drewCardHeader = true;
-          }
+    function drawTableRow(x, y, rowMetric, rowIndex) {
+      const padX = 6;
+      const padY = 5;
+      const totalW = rowMetric.colWidths.reduce((a, b) => a + b, 0);
+      ctx.fillStyle = rowMetric.isHeader
+        ? '#ecfdf3'
+        : rowIndex % 2 === 1
+          ? '#f8fafc'
+          : '#ffffff';
+      ctx.fillRect(x, y, totalW, rowMetric.height);
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 0.85;
+      ctx.strokeRect(x, y, totalW, rowMetric.height);
+
+      let cx = x;
+      ctx.font = `${rowMetric.isHeader ? '700' : '400'} ${tableFontSize}px ${FONT_SANS}`;
+      ctx.fillStyle = rowMetric.isHeader ? '#065f46' : '#1f2937';
+      for (let c = 0; c < rowMetric.colWidths.length; c++) {
+        const cw = rowMetric.colWidths[c];
+        if (c > 0) {
+          ctx.beginPath();
+          ctx.moveTo(cx, y);
+          ctx.lineTo(cx, y + rowMetric.height);
+          ctx.stroke();
         }
+        let ly = y + padY + 1;
+        for (const line of rowMetric.wrappedCols[c]) {
+          ctx.fillText(line, cx + padX, ly);
+          ly += tableLineH;
+        }
+        cx += cw;
       }
+    }
 
-      // Because Canvas draws painter's order (background behind text), for card backgrounds
-      // we pre-measure block rows into drawable visual items per page segment!
+    function drawBlocks(blocks, boxX, boxW, cardStyle) {
       const items = [];
       const innerX = cardStyle ? boxX + 13 : boxX;
       const innerW = cardStyle ? boxW - 25 : boxW;
@@ -292,8 +393,8 @@
           items.push({ kind: 'heading', level: blk.level, sz, lh, lines, height: 6 + lines.length * lh + 5 });
         } else if (blk.type === 'paragraph') {
           ctx.font = `400 ${baseFontSize}px ${FONT_SANS}`;
-          for (let li = 0; li < blk.lines.length; li++) {
-            const wrapped = wrapLine(ctx, blk.lines[li], innerW);
+          for (const ln of blk.lines) {
+            const wrapped = wrapLine(ctx, ln, innerW);
             for (const wl of wrapped) {
               items.push({ kind: 'text', text: wl, height: baseLineH });
             }
@@ -324,14 +425,8 @@
           for (const ql of blk.lines) {
             qWrapped.push(...wrapLine(ctx, ql, innerW - 18));
           }
-          qWrapped.forEach((wl, idx) => {
-            items.push({
-              kind: 'quote-line',
-              text: wl,
-              isFirst: idx === 0,
-              isLast: idx === qWrapped.length - 1,
-              height: baseLineH - 1
-            });
+          qWrapped.forEach((wl) => {
+            items.push({ kind: 'quote-line', text: wl, height: baseLineH - 1 });
           });
           items.push({ kind: 'gap', height: 7 });
         } else if (blk.type === 'code') {
@@ -341,9 +436,8 @@
           if (blk.lang) {
             items.push({ kind: 'code-lang', lang: blk.lang.toUpperCase(), height: 20 });
           }
-          const rawLines = blk.text.split('\n');
           const cWrapped = [];
-          for (const rl of rawLines) {
+          for (const rl of blk.text.split('\n')) {
             cWrapped.push(...wrapLine(ctx, rl || ' ', innerW - 18));
           }
           cWrapped.forEach((wl, idx) => {
@@ -352,20 +446,35 @@
               text: wl,
               sz: codeSz,
               isFirst: idx === 0 && !blk.lang,
-              isLast: idx === cWrapped.length - 1,
               height: codeLh + (idx === 0 && !blk.lang ? 6 : 0) + (idx === cWrapped.length - 1 ? 6 : 0)
             });
           });
           items.push({ kind: 'gap', height: 7 });
+        } else if (blk.type === 'table') {
+          const colWidths = computeColumnWidths(ctx, blk.headers || [], blk.rows || [], innerW, tableFontSize);
+          const headerMetric = measureTableRow(blk.headers || [], colWidths, true);
+          items.push({ kind: 'table-header', metric: headerMetric, height: headerMetric.height });
+          (blk.rows || []).forEach((row, rIdx) => {
+            const metric = measureTableRow(row, colWidths, false);
+            items.push({ kind: 'table-row', metric, headerMetric, rowIndex: rIdx, height: metric.height });
+          });
+          items.push({ kind: 'gap', height: 10 });
+        } else if (blk.type === 'image') {
+          const imgEl = imageMap.get(blk.src);
+          if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+            const maxImgH = maxY - marginTop - 36;
+            const scale = Math.min(innerW / imgEl.naturalWidth, maxImgH / imgEl.naturalHeight, 1);
+            const drawW = imgEl.naturalWidth * scale;
+            const drawH = imgEl.naturalHeight * scale;
+            items.push({ kind: 'image', imgEl, drawW, drawH, height: drawH + 12 });
+          }
         }
       }
 
-      // Trim trailing gap
       while (items.length && items[items.length - 1].kind === 'gap') {
         items.pop();
       }
 
-      // Group items into page chunks so we can draw the card background cleanly behind each page slice
       let idx = 0;
       let isFirstChunk = true;
       while (idx < items.length || (isFirstChunk && cardStyle && cardStyle.speaker)) {
@@ -380,6 +489,18 @@
 
         const slice = [];
         let sliceH = padTop + headerNeed;
+
+        // If continuing a split table on a new page, repeat its header row automatically
+        if (!isFirstChunk && idx < items.length && items[idx].kind === 'table-row' && items[idx].headerMetric) {
+          const repeatHeader = {
+            kind: 'table-header',
+            metric: items[idx].headerMetric,
+            height: items[idx].headerMetric.height
+          };
+          slice.push(repeatHeader);
+          sliceH += repeatHeader.height;
+        }
+
         while (idx < items.length) {
           const item = items[idx];
           if (slice.length > 0 && cursorY + sliceH + item.height + padBottom > maxY) {
@@ -391,7 +512,6 @@
         }
         const totalSegH = sliceH + padBottom;
 
-        // Paint card background first
         if (cardStyle) {
           roundRectPath(ctx, boxX, cursorY, boxW, totalSegH, 9);
           ctx.fillStyle = cardStyle.bg;
@@ -400,7 +520,6 @@
           ctx.lineWidth = 1;
           ctx.stroke();
 
-          // Left accent stripe
           ctx.save();
           roundRectPath(ctx, boxX, cursorY, boxW, totalSegH, 9);
           ctx.clip();
@@ -496,6 +615,25 @@
             ctx.fillStyle = '#0f172a';
             ctx.fillText(it.text, innerX + 9, y + topPad + 2);
             y += it.height;
+          } else if (it.kind === 'table-header') {
+            drawTableRow(innerX, y, it.metric, 0);
+            y += it.height;
+          } else if (it.kind === 'table-row') {
+            drawTableRow(innerX, y, it.metric, it.rowIndex);
+            y += it.height;
+          } else if (it.kind === 'image') {
+            const imgX = innerX + (innerW - it.drawW) / 2;
+            const imgY = y + 4;
+            ctx.save();
+            roundRectPath(ctx, imgX, imgY, it.drawW, it.drawH, 6);
+            ctx.clip();
+            ctx.drawImage(it.imgEl, imgX, imgY, it.drawW, it.drawH);
+            ctx.restore();
+            roundRectPath(ctx, imgX, imgY, it.drawW, it.drawH, 6);
+            ctx.strokeStyle = '#e5e7eb';
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            y += it.height;
           }
         }
 
@@ -506,16 +644,10 @@
         }
       }
 
-      if (cardStyle) {
-        cursorY += 10;
-      }
-      // Keep variables referenced cleanly
-      void cardStartY;
-      void drewCardHeader;
-      void openCardSegment;
+      if (cardStyle) cursorY += 10;
     }
 
-    if (isDialogue) {
+    if (mode === 'dialogue' && turns) {
       for (const turn of turns) {
         const colors = ROLE_COLORS[turn.role] || ROLE_COLORS.note;
         const blocks = parser.parseMarkdownToBlocks(turn.body || '');
@@ -528,12 +660,15 @@
           time: turn.time
         });
       }
+      if (extraImageBlocks.length > 0) {
+        drawBlocks(extraImageBlocks, marginX, contentW, null);
+      }
     } else {
-      const blocks = parser.parseMarkdownToBlocks(normalized);
-      drawBlocks(blocks, marginX, contentW, null);
+      const combinedBlocks = [...docBlocks, ...extraImageBlocks];
+      drawBlocks(combinedBlocks, marginX, contentW, null);
     }
 
-    // 3. Draw page footers & export JPEG pages
+    // 3. Draw page footers & build PDF
     const totalPages = canvases.length;
     const jpegPages = [];
     const previewDataUrls = [];

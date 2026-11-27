@@ -137,6 +137,16 @@
             </LinearLayout>
 
             <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/swRichFormat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:checked="true"
+                android:text="智能保留富文本表格与图片"
+                android:textColor="@color/text_main"
+                android:textSize="13.5sp" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/swDialogue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -206,10 +216,23 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="8dp"
                 android:text="当前 0 字"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPickImages"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginBottom="10dp"
+                android:text="添加相册图片 / 截图合成 PDF"
+                android:textAllCaps="false"
+                android:textColor="@color/text_main"
+                android:textSize="13sp"
+                app:cornerRadius="9dp"
+                app:strokeColor="@color/border" />
 
             <LinearLayout
                 android:layout_width="match_parent"

@@ -94,16 +94,21 @@
               <p class="muted">先在这里贴一段文字试试效果，立刻看看生成的 <strong id="currentFormatLabel">PDF（手机易读版）</strong> 长什么样。</p>
             </div>
             <div class="inline-actions">
-              <button id="btnFillSample" class="btn btn-ghost btn-sm">填入示例对话</button>
+              <button id="btnFillSample" class="btn btn-ghost btn-sm">填入含表格示例</button>
               <button id="btnClearInput" class="btn btn-ghost btn-sm">清空</button>
             </div>
+          </div>
+          <div id="richStatusBar" class="rich-bar hidden">
+            <span id="richStatusText">✨ 已捕获原格式（表格/富文本）</span>
+            <button id="btnClearRich" class="btn-link" type="button">仅保留纯文字</button>
           </div>
           <textarea
             id="playgroundInput"
             class="editor"
             rows="9"
-            placeholder="把任意大段对话或文章粘贴到这里，然后点下方“生成并打开预览”查看效果..."
+            placeholder="把任意大段对话、网页表格、Excel 数据或截图直接粘贴到这里，然后点下方“生成并打开预览”查看效果..."
           ></textarea>
+          <div id="pastedImagesBar" class="thumb-bar hidden"></div>
           <div class="card-foot">
             <span id="charCounter" class="muted">当前 0 字</span>
             <div class="inline-actions">
@@ -142,6 +147,17 @@
               <button data-value="mobile" class="seg-btn active">手机易读版</button>
               <button data-value="a4" class="seg-btn">标准 A4 版</button>
             </div>
+          </div>
+
+          <div class="setting-row" id="richFormatRow">
+            <div class="setting-info">
+              <h3>智能保留富文本表格与图片</h3>
+              <p>从网页、Word、Excel、飞书或 AI 页面复制表格和图片时，自动保留原表格边框与图片并适配 PDF 宽度。</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkPreserveRich" checked />
+              <span class="slider"></span>
+            </label>
           </div>
 
           <div class="setting-row" id="dialogueRow">

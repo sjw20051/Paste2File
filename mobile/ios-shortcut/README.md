@@ -9,10 +9,11 @@
 
 ## 方式一：直接导入已签名的快捷指令文件（最快）
 
-本目录提供了两个经过苹果官方工具签名的快捷指令文件，按需二选一（或都导入）：
+本目录提供了三个经过苹果官方工具签名的快捷指令文件，按需选用（也可以都导入）：
 
-1. **`Paste2File-PDF.shortcut`**（推荐）：把剪贴板长文字自动美化排版成矢量中文 **PDF**，带绿色顶部卡片和生成时间，支持对方复制文字。
-2. **`Paste2File-TXT.shortcut`**：把剪贴板长文字直接打包成极简 **`.txt`** 文件。
+1. **`Paste2File-RichPDF.shortcut`**（**图文/表格保真推荐**）：直接调用苹果原生渲染引擎，**完整保留你从网页、备忘录、表格或相册复制的原格式表格、富文本样式和图片**，1 秒出 PDF 发微信！
+2. **`Paste2File-PDF.shortcut`**（纯文字美化版）：把纯文字长对话套上清爽阅读卡片排版生成矢量中文 **PDF**。
+3. **`Paste2File-TXT.shortcut`**：把剪贴板长文字直接打包成极简 **`.txt`** 文件。
 
 ### 导入步骤（10 秒完成）
 1. 在 iPhone 的 **Safari** 中打开本仓库或 [Releases 页面](https://github.com/sjw20051/Paste2File/releases)，下载 `Paste2File-PDF.shortcut`（也可以在 Mac 上用隔空投送 AirDrop 传给 iPhone）。
