@@ -4,7 +4,7 @@
   "version": "1.2.0",
   "description": "长文转文件助手：一键把剪贴板长文本转为精美 PDF 或 TXT 文件并粘贴到微信",
   "author": "sjw20051",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "homepage": "https://github.com/sjw20051/Paste2File",
   "repository": {
     "type": "git",

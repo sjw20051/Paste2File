@@ -101,4 +101,4 @@ npm run build:win           # 在 Windows 上打包 .exe（或双击 build-win.b
 
 ## 开源协议
 
-本项目基于 [MIT License](LICENSE) 开源。
+本项目基于 [GNU General Public License v3.0 (GPLv3)](LICENSE) 开源：欢迎免费使用、学习与贡献代码；任何基于本项目的修改与再分发需遵循相同开源协议并公开源码。
