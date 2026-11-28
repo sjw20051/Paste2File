@@ -1,11 +1,21 @@
 const fs = require('fs');
 const path = require('path');
 const { Tray, Menu, nativeImage, shell } = require('electron');
-const { APP_NAME, SHORTCUT_PRESETS } = require('./config');
+const { APP_NAME, SHORTCUT_PRESETS, getPasteKeyLabel } = require('./config');
 const { formatBytes } = require('./converter');
 const { copyFileToClipboard } = require('./platform/bridge');
 
 const isMac = process.platform === 'darwin';
+
+const FORMAT_MENU_ITEMS = [
+  { value: 'pdf', label: 'PDF 文档（保留表格与图片排版）' },
+  { value: 'txt', label: 'TXT 纯文本（体积最小，方便复制）' }
+];
+
+const PDF_STYLE_MENU_ITEMS = [
+  { value: 'mobile', label: '移动阅读版（大字号，适合手机端查看）' },
+  { value: 'a4', label: '标准 A4 版（适合宽表格与打印）' }
+];
 
 function resolveShortcutLabel(shortcutValue) {
   const match = SHORTCUT_PRESETS.find((item) => item.value === shortcutValue);
@@ -31,147 +41,103 @@ function loadTrayIcon() {
   return nativeImage.createEmpty();
 }
 
-class TrayController {
-  constructor({ store, converter, onShowWindow, onQuit, onStateChange, onToast }) {
-    this.store = store;
-    this.converter = converter;
-    this.onShowWindow = onShowWindow;
-    this.onQuit = onQuit;
-    this.onStateChange = onStateChange;
-    this.onToast = onToast;
-    this.tray = null;
+function buildRadioSubmenu(items, currentValue, onSelect) {
+  return items.map((item) => ({
+    label: item.label,
+    type: 'radio',
+    checked: currentValue === item.value,
+    click: () => onSelect(item.value)
+  }));
+}
+
+function buildRecentSubmenu(recentItems, converter, onToast) {
+  if (recentItems.length === 0) {
+    return [{ label: '暂无转换记录', enabled: false }];
   }
 
-  init() {
-    const icon = loadTrayIcon();
-    this.tray = new Tray(icon);
-    if (isMac && icon.isEmpty()) {
-      this.tray.setTitle('转档');
+  const pasteKey = getPasteKeyLabel();
+  return recentItems.map((item) => ({
+    label: `${item.format.toUpperCase()} · ${item.fileName} (${formatBytes(item.sizeBytes)})`,
+    enabled: item.exists,
+    click: async () => {
+      const res = await copyFileToClipboard(item.filePath);
+      if (res.copied) {
+        converter.notify('已重新复制文件', `${item.fileName}，按 ${pasteKey} 粘贴发送`);
+        onToast('success', `已重新复制 ${item.fileName} 到剪贴板`);
+      }
     }
-    this.refresh();
+  }));
+}
 
-    if (!isMac) {
-      this.tray.on('double-click', () => this.onShowWindow());
-    }
+function createTrayController({ store, converter, onShowWindow, onQuit, onStateChange, onToast }) {
+  let tray = null;
+
+  async function applySetting(patch) {
+    store.updateSettings(patch);
+    await onStateChange();
   }
 
-  refresh() {
-    if (!this.tray) return;
-    const settings = this.store.getSettings();
+  function refresh() {
+    if (!tray) return;
+    const settings = store.getSettings();
     const shortcutLabel = resolveShortcutLabel(settings.shortcut);
-    const recentItems = this.store.getHistory().slice(0, 5);
-    const pasteKey = isMac ? 'Command + V' : 'Ctrl + V';
-
-    const recentSubmenu = recentItems.length > 0
-      ? recentItems.map((item) => ({
-          label: `${item.format.toUpperCase()} · ${item.fileName} (${formatBytes(item.sizeBytes)})`,
-          enabled: item.exists,
-          click: async () => {
-            const res = await copyFileToClipboard(item.filePath);
-            if (res.copied) {
-              this.converter.notify('已重新复制文件', `${item.fileName}，按 ${pasteKey} 粘贴发送`);
-              this.onToast('success', `已重新复制 ${item.fileName} 到剪贴板`);
-            }
-          }
-        }))
-      : [{ label: '暂无转换记录', enabled: false }];
+    const recentItems = store.getHistory().slice(0, 5);
 
     const menu = Menu.buildFromTemplate([
       {
         label: `立即转换剪贴板内容 (${shortcutLabel})`,
-        click: () => this.converter.convertClipboard({ fromHotkey: false, autoPaste: false })
+        click: () => converter.convertClipboard({ fromHotkey: false, autoPaste: false })
       },
       { type: 'separator' },
       {
         label: '输出文件格式',
-        submenu: [
-          {
-            label: 'PDF 文档（保留表格与图片排版）',
-            type: 'radio',
-            checked: settings.format === 'pdf',
-            click: async () => {
-              this.store.updateSettings({ format: 'pdf' });
-              await this.onStateChange();
-            }
-          },
-          {
-            label: 'TXT 纯文本（体积最小，方便复制）',
-            type: 'radio',
-            checked: settings.format === 'txt',
-            click: async () => {
-              this.store.updateSettings({ format: 'txt' });
-              await this.onStateChange();
-            }
-          }
-        ]
+        submenu: buildRadioSubmenu(FORMAT_MENU_ITEMS, settings.format, (format) => applySetting({ format }))
       },
       {
         label: 'PDF 排版样式',
-        submenu: [
-          {
-            label: '移动阅读版（大字号，适合手机端查看）',
-            type: 'radio',
-            checked: settings.pdfStyle === 'mobile',
-            click: async () => {
-              this.store.updateSettings({ pdfStyle: 'mobile' });
-              await this.onStateChange();
-            }
-          },
-          {
-            label: '标准 A4 版（适合宽表格与打印）',
-            type: 'radio',
-            checked: settings.pdfStyle === 'a4',
-            click: async () => {
-              this.store.updateSettings({ pdfStyle: 'a4' });
-              await this.onStateChange();
-            }
-          }
-        ]
+        submenu: buildRadioSubmenu(PDF_STYLE_MENU_ITEMS, settings.pdfStyle, (pdfStyle) => applySetting({ pdfStyle }))
       },
       {
         label: '智能保留富文本表格与图片',
         type: 'checkbox',
         checked: settings.preserveRichFormat,
-        click: async (menuItem) => {
-          this.store.updateSettings({ preserveRichFormat: menuItem.checked });
-          await this.onStateChange();
-        }
+        click: (menuItem) => applySetting({ preserveRichFormat: menuItem.checked })
       },
       {
         label: '按快捷键后自动粘贴到当前窗口',
         type: 'checkbox',
         checked: settings.autoPaste,
-        click: async (menuItem) => {
-          this.store.updateSettings({ autoPaste: menuItem.checked });
-          await this.onStateChange();
-        }
+        click: (menuItem) => applySetting({ autoPaste: menuItem.checked })
       },
       { type: 'separator' },
-      {
-        label: '最近转换记录',
-        submenu: recentSubmenu
-      },
-      {
-        label: '打开主界面与设置...',
-        click: () => this.onShowWindow()
-      },
-      {
-        label: '打开文件保存目录',
-        click: () => shell.openPath(this.store.outputDir)
-      },
+      { label: '最近转换记录', submenu: buildRecentSubmenu(recentItems, converter, onToast) },
+      { label: '打开主界面与设置...', click: () => onShowWindow() },
+      { label: '打开文件保存目录', click: () => shell.openPath(store.outputDir) },
       { type: 'separator' },
-      {
-        label: `退出${APP_NAME}`,
-        click: () => this.onQuit()
-      }
+      { label: `退出${APP_NAME}`, click: () => onQuit() }
     ]);
 
-    this.tray.setContextMenu(menu);
-    this.tray.setToolTip(`${APP_NAME}（${shortcutLabel}）`);
+    tray.setContextMenu(menu);
+    tray.setToolTip(`${APP_NAME}（${shortcutLabel}）`);
   }
+
+  function init() {
+    const icon = loadTrayIcon();
+    tray = new Tray(icon);
+    if (isMac && icon.isEmpty()) {
+      tray.setTitle('转档');
+    }
+    refresh();
+
+    if (!isMac) {
+      tray.on('double-click', () => onShowWindow());
+    }
+  }
+
+  return { init, refresh };
 }
 
 module.exports = {
-  TrayController,
+  createTrayController,
   resolveShortcutLabel
 };

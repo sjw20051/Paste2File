@@ -13,6 +13,7 @@ const ALLOWED_TAGS = new Set([
 
 const VOID_TAGS = new Set(['br', 'hr', 'img', 'col']);
 const SAFE_IMG_SRC_RE = /^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml);base64,|https?:\/\/|file:\/\/)/i;
+const ATTR_RE = /([a-zA-Z0-9:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
 function stripHtmlTags(html) {
   return String(html || '')
@@ -52,13 +53,23 @@ function shouldUseRichHtml(html, plainText) {
   return hasBlockStructure || hasStyledBlocks;
 }
 
+function extractTextAlign(name, value) {
+  if (name === 'align' && /^(?:left|center|right)$/i.test(value.trim())) {
+    return value.trim().toLowerCase();
+  }
+  if (name === 'style') {
+    const match = value.match(/text-align\s*:\s*(left|center|right)/i);
+    if (match) return match[1].toLowerCase();
+  }
+  return null;
+}
+
 function filterAttributes(tagName, rawAttrs) {
   if (!rawAttrs || !rawAttrs.trim()) return '';
   const kept = [];
-  const attrRe = /([a-zA-Z0-9:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-  let match;
+  let textAlign = null;
 
-  while ((match = attrRe.exec(rawAttrs)) !== null) {
+  for (const match of rawAttrs.matchAll(ATTR_RE)) {
     const name = match[1].toLowerCase();
     const val = match[2] ?? match[3] ?? match[4] ?? '';
     if (name.startsWith('on')) continue;
@@ -68,28 +79,31 @@ function filterAttributes(tagName, rawAttrs) {
       if (Number.isFinite(span) && span >= 1 && span <= 50) {
         kept.push(`${name}="${span}"`);
       }
-    } else if (tagName === 'img' && name === 'src') {
-      const src = val.trim();
-      if (SAFE_IMG_SRC_RE.test(src)) {
-        kept.push(`src="${escapeHtml(src)}"`);
-      }
-    } else if (tagName === 'img' && name === 'alt') {
-      kept.push(`alt="${escapeHtml(val.slice(0, 120))}"`);
-    } else if (tagName === 'a' && name === 'href') {
-      const href = val.trim();
-      if (/^https?:\/\//i.test(href)) {
-        kept.push(`href="${escapeHtml(href)}"`);
-      }
-    } else if (name === 'align' && /^(?:left|center|right)$/i.test(val.trim())) {
-      kept.push(`style="text-align:${val.trim().toLowerCase()}"`);
-    } else if (name === 'style') {
-      const align = val.match(/text-align\s*:\s*(left|center|right)/i);
-      if (align) {
-        kept.push(`style="text-align:${align[1].toLowerCase()}"`);
-      }
+      continue;
     }
+
+    if (tagName === 'img' && name === 'src') {
+      const src = val.trim();
+      if (SAFE_IMG_SRC_RE.test(src)) kept.push(`src="${escapeHtml(src)}"`);
+      continue;
+    }
+
+    if (tagName === 'img' && name === 'alt') {
+      kept.push(`alt="${escapeHtml(val.slice(0, 120))}"`);
+      continue;
+    }
+
+    if (tagName === 'a' && name === 'href') {
+      const href = val.trim();
+      if (/^https?:\/\//i.test(href)) kept.push(`href="${escapeHtml(href)}"`);
+      continue;
+    }
+
+    const align = extractTextAlign(name, val);
+    if (align) textAlign = align;
   }
 
+  if (textAlign) kept.push(`style="text-align:${textAlign}"`);
   return kept.length ? ` ${kept.join(' ')}` : '';
 }
 

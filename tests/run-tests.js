@@ -96,7 +96,7 @@ async function run() {
   });
 
   await test('富文本净化器保留表格、合并单元格与图片并过滤脚本和异常样式', () => {
-    const dirty = '<div><script>alert(1)</script><table style="width:2000px"><tr><th colspan="2" onclick="evil()">汇总</th></tr><tr><td><img src="data:image/png;base64,AAAA" onerror="evil()" /><img src="javascript:alert(1)" /></td><td>100</td></tr></table></div>';
+    const dirty = '<div><script>alert(1)</script><table style="width:2000px"><tr><th colspan="2" align="center" style="text-align:right" onclick="evil()">汇总</th></tr><tr><td><img src="data:image/png;base64,AAAA" onerror="evil()" /><img src="javascript:alert(1)" /></td><td>100</td></tr></table></div>';
     assert.strictEqual(shouldUseRichHtml(dirty, '汇总 100'), true);
     assert.strictEqual(shouldUseRichHtml('<span>我：你好\n助手：你好</span>', '我：你好\n助手：你好'), false);
 
@@ -107,19 +107,34 @@ async function run() {
     assert(!clean.includes('javascript:'));
     assert(!clean.includes('width:2000px'));
     assert(clean.includes('colspan="2"'));
+    assert.strictEqual((clean.match(/style="text-align:/g) || []).length, 1);
     assert(clean.includes('data:image/png;base64,AAAA'));
 
     const richDoc = buildRichDocumentHtml(clean, { pdfStyle: 'mobile', plainText: '汇总报表', createdAt: fixedDate });
     assert(richDoc.includes('图文表格'));
     const imgDoc = buildImageDocumentHtml(['data:image/png;base64,AAAA'], { pdfStyle: 'mobile', createdAt: fixedDate });
     assert(imgDoc.includes('图片转档'));
+    const textWithImg = buildTextDocumentHtml('附带图片测试', {
+      pdfStyle: 'mobile',
+      extraImages: ['data:image/png;base64,BBBB', 'javascript:evil'],
+      createdAt: fixedDate
+    });
+    assert(textWithImg.includes('data:image/png;base64,BBBB'));
+    assert(!textWithImg.includes('javascript:evil'));
   });
 
-  await test('设置存储持久化写入并校验字段合法性', () => {
+  await test('设置存储持久化写入并校验磁盘与增量字段合法性', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paste2file-store-'));
     try {
+      fs.writeFileSync(
+        path.join(tmpDir, 'settings.json'),
+        JSON.stringify({ format: 'invalid', cleanupDays: 999, autoPaste: 'yes' }),
+        'utf8'
+      );
       const store = new AppStore(tmpDir);
       assert.strictEqual(store.getSettings().format, 'pdf');
+      assert.strictEqual(store.getSettings().cleanupDays, 7);
+      assert.strictEqual(store.getSettings().autoPaste, true);
       store.updateSettings({ format: 'txt', pdfStyle: 'a4', cleanupDays: 30, preserveRichFormat: false });
       const reloaded = new AppStore(tmpDir);
       assert.strictEqual(reloaded.getSettings().format, 'txt');

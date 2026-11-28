@@ -20,13 +20,11 @@ function execFileAsync(command, args, timeout = 15000) {
 }
 
 function resolveNativeDir() {
-  try {
-    const electron = require('electron');
-    if (electron && electron.app && electron.app.isPackaged) {
+  if (process.versions.electron) {
+    const { app } = require('electron');
+    if (app && app.isPackaged) {
       return path.join(process.resourcesPath, 'native');
     }
-  } catch {
-    // 独立 Node 环境下（如单元测试）直接读取源码目录
   }
   return path.resolve(__dirname, '..', '..', '..', 'native');
 }
@@ -96,14 +94,27 @@ async function invokeWinBridge(action, filePath) {
   return extractLastJson(stdout, { ok: false, copied: false, pasted: false, reason: 'PARSE_ERROR' });
 }
 
+async function runFileBridge(action, filePath) {
+  if (process.platform === 'darwin') {
+    const res = await invokeMacHelper([action, filePath]);
+    return res || copyFileViaJxa(filePath);
+  }
+  if (process.platform === 'win32') {
+    return invokeWinBridge(action, filePath);
+  }
+  return { ok: false, copied: false, pasted: false, reason: 'UNSUPPORTED_PLATFORM' };
+}
+
 async function checkMacAccessibility() {
   if (process.platform !== 'darwin') return true;
   try {
     const res = await invokeMacHelper(['check-accessibility']);
     if (res) return Boolean(res.accessibility);
-  } catch {
-    // 退回 Electron API 查询
+  } catch (err) {
+    console.warn('[bridge] mac-helper 权限检测失败，回退至 Electron 接口:', err.message);
   }
+
+  if (!process.versions.electron) return false;
   try {
     const { systemPreferences } = require('electron');
     return systemPreferences.isTrustedAccessibilityClient(false);
@@ -123,28 +134,11 @@ async function openMacAccessibilitySettings() {
 }
 
 async function copyFileToClipboard(filePath) {
-  if (process.platform === 'darwin') {
-    const res = await invokeMacHelper(['copy-file', filePath]);
-    return res || copyFileViaJxa(filePath);
-  }
-  if (process.platform === 'win32') {
-    return invokeWinBridge('copy-file', filePath);
-  }
-  return { ok: false, copied: false, pasted: false, reason: 'UNSUPPORTED_PLATFORM' };
+  return runFileBridge('copy-file', filePath);
 }
 
 async function copyFileAndPaste(filePath, { autoPaste = true } = {}) {
-  if (!autoPaste) {
-    return copyFileToClipboard(filePath);
-  }
-  if (process.platform === 'darwin') {
-    const res = await invokeMacHelper(['copy-and-paste', filePath]);
-    return res || copyFileViaJxa(filePath);
-  }
-  if (process.platform === 'win32') {
-    return invokeWinBridge('copy-and-paste', filePath);
-  }
-  return { ok: false, copied: false, pasted: false, reason: 'UNSUPPORTED_PLATFORM' };
+  return runFileBridge(autoPaste ? 'copy-and-paste' : 'copy-file', filePath);
 }
 
 async function inspectMacPasteboard() {

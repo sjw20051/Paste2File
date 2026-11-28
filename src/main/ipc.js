@@ -1,5 +1,6 @@
 const fs = require('fs');
 const { ipcMain, shell, systemPreferences } = require('electron');
+const { getPasteKeyLabel } = require('./config');
 const {
   copyFileToClipboard,
   checkMacAccessibility,
@@ -8,23 +9,11 @@ const {
 
 const isMac = process.platform === 'darwin';
 
-function registerIpcHandlers({
-  store,
-  converter,
-  getAppState,
-  onSettingsChanged,
-  onStateChange
-}) {
-  ipcMain.handle('get-state', () => getAppState());
+function hasLocalFile(filePath) {
+  return Boolean(filePath && fs.existsSync(filePath));
+}
 
-  ipcMain.handle('update-settings', async (_, patch) => {
-    const prev = store.getSettings();
-    const next = store.updateSettings(patch || {});
-    onSettingsChanged(prev, next);
-    await onStateChange();
-    return getAppState();
-  });
-
+function registerConversionHandlers(converter) {
   ipcMain.handle('convert-clipboard', (_, options = {}) => {
     return converter.convertClipboard({
       fromHotkey: false,
@@ -47,13 +36,15 @@ function registerIpcHandlers({
       }
     );
   });
+}
 
+function registerFileHandlers(store, getAppState, onStateChange) {
   ipcMain.handle('copy-history-file', async (_, filePath) => {
-    if (!filePath || !fs.existsSync(filePath)) {
+    if (!hasLocalFile(filePath)) {
       return { ok: false, message: '该文件已被清理或移动。' };
     }
     const res = await copyFileToClipboard(filePath);
-    const pasteKey = isMac ? 'Command + V' : 'Ctrl + V';
+    const pasteKey = getPasteKeyLabel();
     return {
       ok: Boolean(res.copied),
       message: res.copied
@@ -63,13 +54,13 @@ function registerIpcHandlers({
   });
 
   ipcMain.handle('open-file', async (_, filePath) => {
-    if (!filePath || !fs.existsSync(filePath)) return false;
+    if (!hasLocalFile(filePath)) return false;
     await shell.openPath(filePath);
     return true;
   });
 
   ipcMain.handle('reveal-file', (_, filePath) => {
-    if (!filePath || !fs.existsSync(filePath)) return false;
+    if (!hasLocalFile(filePath)) return false;
     shell.showItemInFolder(filePath);
     return true;
   });
@@ -84,7 +75,9 @@ function registerIpcHandlers({
     await onStateChange();
     return getAppState();
   });
+}
 
+function registerAccessibilityHandlers(onStateChange) {
   ipcMain.handle('check-accessibility', async () => {
     const trusted = isMac ? await checkMacAccessibility() : true;
     await onStateChange();
@@ -95,14 +88,36 @@ function registerIpcHandlers({
     if (!isMac) return true;
     try {
       systemPreferences.isTrustedAccessibilityClient(true);
-    } catch {
-      // 忽略系统弹窗未就绪异常，继续打开辅助功能设置页
+    } catch (err) {
+      console.warn('[accessibility] 触发系统授权提示失败，继续打开设置页:', err.message);
     }
     await openMacAccessibilitySettings();
     const trusted = await checkMacAccessibility();
     await onStateChange();
     return trusted;
   });
+}
+
+function registerIpcHandlers({
+  store,
+  converter,
+  getAppState,
+  onSettingsChanged,
+  onStateChange
+}) {
+  ipcMain.handle('get-state', () => getAppState());
+
+  ipcMain.handle('update-settings', async (_, patch) => {
+    const prev = store.getSettings();
+    const next = store.updateSettings(patch || {});
+    onSettingsChanged(prev, next);
+    await onStateChange();
+    return getAppState();
+  });
+
+  registerConversionHandlers(converter);
+  registerFileHandlers(store, getAppState, onStateChange);
+  registerAccessibilityHandlers(onStateChange);
 }
 
 module.exports = { registerIpcHandlers };

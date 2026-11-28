@@ -57,6 +57,10 @@ const PDF_PAGE_PROFILES = Object.freeze({
 const HISTORY_LIMIT = 30;
 const CLEANUP_DAY_OPTIONS = [0, 7, 30];
 
+function getPasteKeyLabel(platform = process.platform) {
+  return platform === 'darwin' ? 'Command + V' : 'Ctrl + V';
+}
+
 module.exports = {
   APP_NAME,
   APP_VERSION,
@@ -65,5 +69,6 @@ module.exports = {
   SHORTCUT_PRESETS,
   PDF_PAGE_PROFILES,
   HISTORY_LIMIT,
-  CLEANUP_DAY_OPTIONS
+  CLEANUP_DAY_OPTIONS,
+  getPasteKeyLabel
 };

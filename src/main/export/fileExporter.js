@@ -81,9 +81,7 @@ async function printHtmlToPdf(html, filePath, pdfStyle) {
     return fs.promises.stat(filePath);
   } finally {
     if (!offscreenWin.isDestroyed()) offscreenWin.destroy();
-    if (fs.existsSync(tmpHtml)) {
-      fs.unlink(tmpHtml, () => {});
-    }
+    fs.rmSync(tmpHtml, { force: true });
   }
 }
 
@@ -134,25 +132,30 @@ async function exportPdfFile(payload, outputDir, options = {}, now = new Date())
   }
 
   if (preserveRichFormat && shouldUseRichHtml(rawHtml, text)) {
-    let cleaned = sanitizeRichHtml(rawHtml);
+    const cleaned = sanitizeRichHtml(rawHtml);
     if (cleaned) {
-      cleaned = await inlineExternalImages(cleaned);
-      if (images.length > 0 && !/<img[\s>]/i.test(cleaned)) {
-        cleaned += images.map((src) => `<figure><img src="${src}" alt="附带图片" /></figure>`).join('');
-      }
-      const plainSource = text.trim() || stripHtmlTags(cleaned);
+      const inlined = await inlineExternalImages(cleaned);
+      const plainSource = text.trim() || stripHtmlTags(inlined);
       const { title, fileName } = buildSmartFilename(plainSource, 'pdf', now, '图文表格文档');
-      const html = buildRichDocumentHtml(cleaned, { title, plainText: plainSource, pdfStyle, createdAt: now });
+      const html = buildRichDocumentHtml(inlined, {
+        title,
+        plainText: plainSource,
+        pdfStyle,
+        extraImages: images,
+        createdAt: now
+      });
       return savePdfDocument({ html, title, fileName, outputDir, pdfStyle, mode: 'rich-html' });
     }
   }
 
   const { title, fileName } = buildSmartFilename(text, 'pdf', now);
-  let html = buildTextDocumentHtml(text, { title, pdfStyle, detectDialogue, createdAt: now });
-  if (images.length > 0) {
-    const imageMarkup = images.map((src) => `<figure><img src="${src}" alt="附带图片" /></figure>`).join('\n');
-    html = html.replace('</div>\n</body>', `${imageMarkup}\n</div>\n</body>`);
-  }
+  const html = buildTextDocumentHtml(text, {
+    title,
+    pdfStyle,
+    detectDialogue,
+    extraImages: images,
+    createdAt: now
+  });
   return savePdfDocument({ html, title, fileName, outputDir, pdfStyle, mode: 'markdown' });
 }
 

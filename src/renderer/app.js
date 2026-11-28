@@ -5,50 +5,29 @@ let toastTimer = null;
 let capturedHtml = '';
 let capturedImages = [];
 
-const byId = (id) => document.getElementById(id);
+const ELEMENT_IDS = [
+  'hotkeyBadge', 'inlineHotkeyText', 'trayLocationHint', 'currentFormatLabel',
+  'shortcutAlert', 'shortcutAlertText', 'accessibilityBanner', 'accessibilityOkBadge',
+  'btnConvertClipboard', 'btnOpenAccessibility', 'btnRefreshAccessibility',
+  'richStatusBar', 'richStatusText', 'btnClearRich', 'pastedImagesBar',
+  'playgroundInput', 'charCounter', 'btnFillSample', 'btnClearInput',
+  'btnPreviewConvert', 'btnCopyConvert',
+  'formatSegment', 'pdfStyleSegment', 'pdfStyleRow', 'richFormatRow', 'dialogueRow',
+  'chkPreserveRich', 'chkDetectDialogue', 'shortcutOptions',
+  'chkAutoPaste', 'chkNotification', 'selCleanupDays', 'chkOpenAtLogin',
+  'outputDirText', 'btnOpenOutputDir', 'btnOpenDirFromHistory',
+  'btnClearHistory', 'historyList', 'historyCount', 'toast'
+];
 
-const els = {
-  hotkeyBadge: byId('hotkeyBadge'),
-  inlineHotkeyText: byId('inlineHotkeyText'),
-  trayLocationHint: byId('trayLocationHint'),
-  currentFormatLabel: byId('currentFormatLabel'),
-  shortcutAlert: byId('shortcutAlert'),
-  shortcutAlertText: byId('shortcutAlertText'),
-  accessibilityBanner: byId('accessibilityBanner'),
-  accessibilityOkBadge: byId('accessibilityOkBadge'),
-  btnConvertClipboard: byId('btnConvertClipboard'),
-  btnOpenAccessibility: byId('btnOpenAccessibility'),
-  btnRefreshAccessibility: byId('btnRefreshAccessibility'),
-  richStatusBar: byId('richStatusBar'),
-  richStatusText: byId('richStatusText'),
-  btnClearRich: byId('btnClearRich'),
-  pastedImagesBar: byId('pastedImagesBar'),
-  playgroundInput: byId('playgroundInput'),
-  charCounter: byId('charCounter'),
-  btnFillSample: byId('btnFillSample'),
-  btnClearInput: byId('btnClearInput'),
-  btnPreviewConvert: byId('btnPreviewConvert'),
-  btnCopyConvert: byId('btnCopyConvert'),
-  formatSegment: byId('formatSegment'),
-  pdfStyleSegment: byId('pdfStyleSegment'),
-  pdfStyleRow: byId('pdfStyleRow'),
-  richFormatRow: byId('richFormatRow'),
-  dialogueRow: byId('dialogueRow'),
-  chkPreserveRich: byId('chkPreserveRich'),
-  chkDetectDialogue: byId('chkDetectDialogue'),
-  shortcutOptions: byId('shortcutOptions'),
-  chkAutoPaste: byId('chkAutoPaste'),
-  chkNotification: byId('chkNotification'),
-  selCleanupDays: byId('selCleanupDays'),
-  chkOpenAtLogin: byId('chkOpenAtLogin'),
-  outputDirText: byId('outputDirText'),
-  btnOpenOutputDir: byId('btnOpenOutputDir'),
-  btnOpenDirFromHistory: byId('btnOpenDirFromHistory'),
-  btnClearHistory: byId('btnClearHistory'),
-  historyList: byId('historyList'),
-  historyCount: byId('historyCount'),
-  toast: byId('toast')
-};
+const els = Object.fromEntries(ELEMENT_IDS.map((id) => [id, document.getElementById(id)]));
+
+const CHECKBOX_BINDINGS = [
+  ['chkPreserveRich', 'preserveRichFormat'],
+  ['chkDetectDialogue', 'detectDialogue'],
+  ['chkAutoPaste', 'autoPaste'],
+  ['chkNotification', 'showNotification'],
+  ['chkOpenAtLogin', 'openAtLogin']
+];
 
 function showToast(type, message) {
   if (!message) return;
@@ -70,6 +49,14 @@ function refreshAttachments() {
     refreshAttachments();
     updateCounter();
   });
+}
+
+function resetPlayground(text = '') {
+  capturedHtml = '';
+  capturedImages = [];
+  els.playgroundInput.value = text;
+  refreshAttachments();
+  updateCounter();
 }
 
 function syncSegment(container, activeValue) {
@@ -106,12 +93,10 @@ function renderState(state) {
   els.richFormatRow.style.opacity = pdfAlpha;
   els.dialogueRow.style.opacity = pdfAlpha;
 
-  els.chkPreserveRich.checked = Boolean(settings.preserveRichFormat);
-  els.chkDetectDialogue.checked = Boolean(settings.detectDialogue);
-  els.chkAutoPaste.checked = Boolean(settings.autoPaste);
-  els.chkNotification.checked = Boolean(settings.showNotification);
+  for (const [elKey, settingKey] of CHECKBOX_BINDINGS) {
+    els[elKey].checked = Boolean(settings[settingKey]);
+  }
   els.selCleanupDays.value = String(settings.cleanupDays);
-  els.chkOpenAtLogin.checked = Boolean(settings.openAtLogin);
   els.outputDirText.textContent = state.outputDir;
 
   views.renderShortcuts(els.shortcutOptions, state, (shortcut) => saveSetting({ shortcut }));
@@ -128,6 +113,18 @@ function renderState(state) {
 async function saveSetting(patch) {
   renderState(await bridge.updateSettings(patch));
   showToast('success', '设置已保存');
+}
+
+async function withButtonLock(button, task) {
+  button.disabled = true;
+  try {
+    const res = await task();
+    if (res && res.message) showToast(res.ok ? 'success' : 'warn', res.message);
+  } catch (err) {
+    showToast('error', `操作失败：${err.message || '未知错误'}`);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function handlePlaygroundPaste(event) {
@@ -156,39 +153,38 @@ function handlePlaygroundPaste(event) {
   });
 }
 
-async function runPlaygroundExport(button, openAfter) {
-  button.disabled = true;
-  try {
-    const res = await bridge.convertCustomText({
-      text: els.playgroundInput.value,
-      html: capturedHtml,
-      images: capturedImages,
-      openAfter
-    });
-    if (res && res.message) showToast(res.ok ? 'success' : 'warn', res.message);
-  } finally {
-    button.disabled = false;
-  }
-}
-
-function bindEvents() {
+function bindTabs() {
   document.querySelectorAll('.tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
       tab.classList.add('active');
-      byId(`tab-${tab.dataset.tab}`).classList.add('active');
+      document.getElementById(`tab-${tab.dataset.tab}`).classList.add('active');
     });
   });
+}
 
-  els.btnConvertClipboard.addEventListener('click', async () => {
-    els.btnConvertClipboard.disabled = true;
-    try {
-      const res = await bridge.convertClipboard({ autoPaste: false });
-      if (res && res.message) showToast(res.ok ? 'success' : 'warn', res.message);
-    } finally {
-      els.btnConvertClipboard.disabled = false;
-    }
+function bindSettingControls() {
+  els.formatSegment.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => saveSetting({ format: btn.dataset.value }));
+  });
+  els.pdfStyleSegment.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => saveSetting({ pdfStyle: btn.dataset.value }));
+  });
+  for (const [elKey, settingKey] of CHECKBOX_BINDINGS) {
+    els[elKey].addEventListener('change', (e) => saveSetting({ [settingKey]: e.target.checked }));
+  }
+  els.selCleanupDays.addEventListener('change', (e) => {
+    saveSetting({ cleanupDays: Number(e.target.value) });
+  });
+}
+
+function bindEvents() {
+  bindTabs();
+  bindSettingControls();
+
+  els.btnConvertClipboard.addEventListener('click', () => {
+    withButtonLock(els.btnConvertClipboard, () => bridge.convertClipboard({ autoPaste: false }));
   });
 
   els.btnOpenAccessibility.addEventListener('click', async () => {
@@ -213,38 +209,19 @@ function bindEvents() {
     showToast('success', '已移除富文本，将按纯文本方式排版。');
   });
 
-  els.btnFillSample.addEventListener('click', () => {
-    capturedHtml = '';
-    capturedImages = [];
-    els.playgroundInput.value = window.SAMPLE_DOCUMENT;
-    refreshAttachments();
-    updateCounter();
-  });
+  els.btnFillSample.addEventListener('click', () => resetPlayground(window.SAMPLE_DOCUMENT));
+  els.btnClearInput.addEventListener('click', () => resetPlayground(''));
 
-  els.btnClearInput.addEventListener('click', () => {
-    capturedHtml = '';
-    capturedImages = [];
-    els.playgroundInput.value = '';
-    refreshAttachments();
-    updateCounter();
-  });
-
-  els.btnPreviewConvert.addEventListener('click', () => runPlaygroundExport(els.btnPreviewConvert, true));
-  els.btnCopyConvert.addEventListener('click', () => runPlaygroundExport(els.btnCopyConvert, false));
-
-  els.formatSegment.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.addEventListener('click', () => saveSetting({ format: btn.dataset.value }));
-  });
-  els.pdfStyleSegment.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.addEventListener('click', () => saveSetting({ pdfStyle: btn.dataset.value }));
-  });
-
-  els.chkPreserveRich.addEventListener('change', (e) => saveSetting({ preserveRichFormat: e.target.checked }));
-  els.chkDetectDialogue.addEventListener('change', (e) => saveSetting({ detectDialogue: e.target.checked }));
-  els.chkAutoPaste.addEventListener('change', (e) => saveSetting({ autoPaste: e.target.checked }));
-  els.chkNotification.addEventListener('change', (e) => saveSetting({ showNotification: e.target.checked }));
-  els.selCleanupDays.addEventListener('change', (e) => saveSetting({ cleanupDays: Number(e.target.value) }));
-  els.chkOpenAtLogin.addEventListener('change', (e) => saveSetting({ openAtLogin: e.target.checked }));
+  const exportPlayground = (button, openAfter) => {
+    withButtonLock(button, () => bridge.convertCustomText({
+      text: els.playgroundInput.value,
+      html: capturedHtml,
+      images: capturedImages,
+      openAfter
+    }));
+  };
+  els.btnPreviewConvert.addEventListener('click', () => exportPlayground(els.btnPreviewConvert, true));
+  els.btnCopyConvert.addEventListener('click', () => exportPlayground(els.btnCopyConvert, false));
 
   els.btnOpenOutputDir.addEventListener('click', () => bridge.openOutputFolder());
   els.btnOpenDirFromHistory.addEventListener('click', () => bridge.openOutputFolder());

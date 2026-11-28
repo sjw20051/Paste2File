@@ -41,6 +41,13 @@ function serializeTokenVars(pdfStyle) {
     .join(' ');
 }
 
+function renderImageFigures(imageDataUrls = [], altPrefix = '附带图片') {
+  return imageDataUrls
+    .filter((src) => typeof src === 'string' && /^data:image\//i.test(src.trim()))
+    .map((src, idx) => `<figure><img src="${escapeHtml(src.trim())}" alt="${escapeHtml(altPrefix)} ${idx + 1}" /></figure>`)
+    .join('\n');
+}
+
 function wrapPrintDocument({ title, badge, formattedTime, metaItems, bodyHtml, pdfStyle }) {
   const rootVars = serializeTokenVars(pdfStyle);
   const metaMarkup = metaItems.map((item) => `<span>${escapeHtml(item)}</span>`).join('');
@@ -101,6 +108,11 @@ function buildTextDocumentHtml(rawText, options = {}) {
     bodyHtml = `<article class="doc-body">${renderMarkdownBlocks(normalized)}</article>`;
   }
 
+  const extraFigures = renderImageFigures(options.extraImages || []);
+  if (extraFigures) {
+    bodyHtml += `\n<div class="rich-body">${extraFigures}</div>`;
+  }
+
   return wrapPrintDocument({
     title,
     badge: isDialogue ? '对话记录' : '长文阅读',
@@ -118,8 +130,13 @@ function buildRichDocumentHtml(sanitizedHtml, options = {}) {
   const title = options.title || extractTitle(plainFallback, '图文表格文档');
   const { full: formattedTime } = formatDateTime(createdAt);
 
-  const hasTable = /<table[\s>]/i.test(sanitizedHtml);
-  const hasImg = /<img[\s>]/i.test(sanitizedHtml);
+  const extraFigures = !/<img[\s>]/i.test(sanitizedHtml)
+    ? renderImageFigures(options.extraImages || [])
+    : '';
+  const mergedHtml = extraFigures ? `${sanitizedHtml}\n${extraFigures}` : sanitizedHtml;
+
+  const hasTable = /<table[\s>]/i.test(mergedHtml);
+  const hasImg = /<img[\s>]/i.test(mergedHtml);
   const badge = hasTable && hasImg
     ? '图文表格'
     : hasTable
@@ -139,7 +156,7 @@ function buildRichDocumentHtml(sanitizedHtml, options = {}) {
     badge,
     formattedTime,
     metaItems,
-    bodyHtml: `<article class="rich-body">${sanitizedHtml}</article>`,
+    bodyHtml: `<article class="rich-body">${mergedHtml}</article>`,
     pdfStyle
   });
 }
@@ -149,16 +166,13 @@ function buildImageDocumentHtml(imageDataUrls, options = {}) {
   const createdAt = options.createdAt instanceof Date ? options.createdAt : new Date();
   const title = options.title || '图片文档';
   const { full: formattedTime } = formatDateTime(createdAt);
-
-  const figures = (imageDataUrls || [])
-    .map((src, idx) => `<figure><img src="${src}" alt="图片 ${idx + 1}" /></figure>`)
-    .join('\n');
+  const figures = renderImageFigures(imageDataUrls || [], '图片');
 
   return wrapPrintDocument({
     title,
     badge: '图片转档',
     formattedTime,
-    metaItems: [`共 ${imageDataUrls.length} 张图片`],
+    metaItems: [`共 ${(imageDataUrls || []).length} 张图片`],
     bodyHtml: `<article class="rich-body">${figures}</article>`,
     pdfStyle
   });
