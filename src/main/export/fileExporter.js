@@ -103,6 +103,20 @@ async function exportTxtFile(text, outputDir, now = new Date()) {
   };
 }
 
+async function savePdfDocument({ html, title, fileName, outputDir, pdfStyle, mode }) {
+  const filePath = allocateUniquePath(outputDir, fileName);
+  const stat = await printHtmlToPdf(html, filePath, pdfStyle);
+  return {
+    title,
+    fileName: path.basename(filePath),
+    filePath,
+    format: 'pdf',
+    pdfStyle,
+    mode,
+    sizeBytes: stat.size
+  };
+}
+
 async function exportPdfFile(payload, outputDir, options = {}, now = new Date()) {
   fs.mkdirSync(outputDir, { recursive: true });
 
@@ -115,10 +129,8 @@ async function exportPdfFile(payload, outputDir, options = {}, now = new Date())
 
   if (!text.trim() && !rawHtml.trim() && images.length > 0) {
     const { title, fileName } = buildSmartFilename('', 'pdf', now, '图片文档');
-    const filePath = allocateUniquePath(outputDir, fileName);
     const html = buildImageDocumentHtml(images, { title, pdfStyle, createdAt: now });
-    const stat = await printHtmlToPdf(html, filePath, pdfStyle);
-    return { title, fileName: path.basename(filePath), filePath, format: 'pdf', pdfStyle, mode: 'image', sizeBytes: stat.size };
+    return savePdfDocument({ html, title, fileName, outputDir, pdfStyle, mode: 'image' });
   }
 
   if (preserveRichFormat && shouldUseRichHtml(rawHtml, text)) {
@@ -130,22 +142,18 @@ async function exportPdfFile(payload, outputDir, options = {}, now = new Date())
       }
       const plainSource = text.trim() || stripHtmlTags(cleaned);
       const { title, fileName } = buildSmartFilename(plainSource, 'pdf', now, '图文表格文档');
-      const filePath = allocateUniquePath(outputDir, fileName);
       const html = buildRichDocumentHtml(cleaned, { title, plainText: plainSource, pdfStyle, createdAt: now });
-      const stat = await printHtmlToPdf(html, filePath, pdfStyle);
-      return { title, fileName: path.basename(filePath), filePath, format: 'pdf', pdfStyle, mode: 'rich-html', sizeBytes: stat.size };
+      return savePdfDocument({ html, title, fileName, outputDir, pdfStyle, mode: 'rich-html' });
     }
   }
 
   const { title, fileName } = buildSmartFilename(text, 'pdf', now);
-  const filePath = allocateUniquePath(outputDir, fileName);
   let html = buildTextDocumentHtml(text, { title, pdfStyle, detectDialogue, createdAt: now });
   if (images.length > 0) {
     const imageMarkup = images.map((src) => `<figure><img src="${src}" alt="附带图片" /></figure>`).join('\n');
     html = html.replace('</div>\n</body>', `${imageMarkup}\n</div>\n</body>`);
   }
-  const stat = await printHtmlToPdf(html, filePath, pdfStyle);
-  return { title, fileName: path.basename(filePath), filePath, format: 'pdf', pdfStyle, mode: 'markdown', sizeBytes: stat.size };
+  return savePdfDocument({ html, title, fileName, outputDir, pdfStyle, mode: 'markdown' });
 }
 
 async function exportContent(payload, outputDir, settings, now = new Date()) {

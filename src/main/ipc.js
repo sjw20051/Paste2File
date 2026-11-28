@@ -103,11 +103,6 @@ function registerIpcHandlers({
     await onStateChange();
     return trusted;
   });
-
-  ipcMain.handle('open-accessibility-settings', async () => {
-    await openMacAccessibilitySettings();
-    return true;
-  });
 }
 
 module.exports = { registerIpcHandlers };

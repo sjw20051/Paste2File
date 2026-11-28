@@ -1,11 +1,18 @@
-const SELF_SPEAKER_RE = /^(?:我|用户|提问者?|问|user|you|me|human|q)$/i;
-const ASSISTANT_SPEAKER_RE = /^(?:ai|assistant|chatgpt|gpt|claude|gemini|deepseek|kimi|qwen|通义千问|豆包|文心一言|元宝|bot|助手|回答|答|a)$/i;
+const SELF_LABELS = ['我', '用户', '提问', '提问者', '问', 'user', 'you', 'me', 'human', 'q'];
+const ASSISTANT_LABELS = [
+  'ai', 'assistant', 'chatgpt', 'gpt', 'claude', 'gemini',
+  'deepseek', 'kimi', 'qwen', '通义千问', '豆包', '文心一言', '元宝',
+  'bot', '助手', '回答', '答', 'a'
+];
+const ALL_QA_LABELS = [...SELF_LABELS, ...ASSISTANT_LABELS, '对方'];
+
+const SELF_SPEAKER_RE = new RegExp(`^(?:${SELF_LABELS.join('|')})$`, 'i');
+const ASSISTANT_SPEAKER_RE = new RegExp(`^(?:${ASSISTANT_LABELS.join('|')})$`, 'i');
+const QA_PREFIX_RE = new RegExp(`^(${ALL_QA_LABELS.join('|')})\\s*[：:]\\s*(.*)$`, 'i');
 
 const IM_TIME_SUFFIX_RE =
   /^([^\s：:]{1,20}(?:\s[^\s：:]{1,12})?)\s+((?:\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?\s+)?\d{1,2}:\d{2}(?::\d{2})?)$/;
 const IM_TIME_PREFIX_RE = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*([^：:]{1,20})[：:]?\s*(.*)$/;
-const QA_PREFIX_RE =
-  /^(我|用户|提问者?|问|回答|答|对方|助手|AI|Assistant|User|You|Human|ChatGPT|GPT|Claude|Gemini|DeepSeek|Kimi|Qwen|通义千问|豆包|文心一言|元宝|Q|A)\s*[：:]\s*(.*)$/i;
 
 function matchSpeakerHeader(trimmedLine) {
   const suffixMatch = trimmedLine.match(IM_TIME_SUFFIX_RE);
@@ -74,8 +81,9 @@ function detectDialogueTurns(normalizedText) {
   if (activeTurn) turns.push(activeTurn);
 
   // 至少命中两轮明确发言才按对话卡片渲染，避免正文里偶发冒号被误判
-  const namedCount = turns.filter((item) => item.speaker).length;
-  if (namedCount < 2) return null;
+  if (turns.filter((item) => item.speaker).length < 2) {
+    return null;
+  }
 
   return turns
     .map((item) => ({

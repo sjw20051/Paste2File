@@ -44,7 +44,6 @@ html, body {
   display: none !important;
 }
 
-/* Header */
 .topbar {
   display: flex;
   align-items: center;
@@ -134,7 +133,6 @@ kbd {
   padding: 1px 6px;
 }
 
-/* Banners */
 .banner {
   display: flex;
   align-items: center;
@@ -171,7 +169,6 @@ kbd {
   flex-shrink: 0;
 }
 
-/* Tabs */
 .tabs {
   display: flex;
   gap: 6px;
@@ -229,7 +226,6 @@ kbd {
   display: block;
 }
 
-/* Steps */
 .steps-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -275,7 +271,6 @@ kbd {
   line-height: 1.45;
 }
 
-/* Cards */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -421,7 +416,6 @@ kbd {
   border-radius: 999px;
 }
 
-/* Buttons */
 .btn {
   border: 1px solid transparent;
   border-radius: 8px;
@@ -486,7 +480,6 @@ kbd {
   background: #b45309;
 }
 
-/* Settings */
 .settings-card {
   padding: 6px 18px;
 }
@@ -603,7 +596,6 @@ kbd {
   outline: none;
 }
 
-/* Toggle switch */
 .switch {
   position: relative;
   display: inline-block;
@@ -648,7 +640,6 @@ kbd {
   transform: translateX(20px);
 }
 
-/* History */
 .history-list {
   display: flex;
   flex-direction: column;
@@ -723,7 +714,6 @@ kbd {
   flex-shrink: 0;
 }
 
-/* Toast */
 .toast {
   position: fixed;
   right: 20px;

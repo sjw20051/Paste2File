@@ -18,7 +18,6 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   clearHistory: () => ipcRenderer.invoke('clear-history'),
   checkAccessibility: () => ipcRenderer.invoke('check-accessibility'),
   requestAccessibility: () => ipcRenderer.invoke('request-accessibility'),
-  openAccessibilitySettings: () => ipcRenderer.invoke('open-accessibility-settings'),
   onStateUpdated: (callback) => subscribe('state-updated', callback),
   onToast: (callback) => subscribe('toast', callback)
 });
