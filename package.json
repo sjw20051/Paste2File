@@ -1,7 +1,7 @@
 {
   "name": "paste2file",
   "productName": "Paste2File",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "长文智能转档软件：一键将剪贴板长文本、富文本表格与图片转为 PDF 或 TXT 文件并写入剪贴板",
   "author": "sjw20051",
   "license": "GPL-3.0-only",
@@ -46,13 +46,18 @@
         {
           "from": "native/bin",
           "to": "native/bin",
-          "filter": ["**/*"]
+          "filter": [
+            "**/*"
+          ]
         }
       ],
       "target": [
         {
           "target": "zip",
-          "arch": ["x64", "arm64"]
+          "arch": [
+            "x64",
+            "arm64"
+          ]
         }
       ],
       "hardenedRuntime": false,
@@ -67,17 +72,23 @@
         {
           "from": "native/win",
           "to": "native/win",
-          "filter": ["**/*"]
+          "filter": [
+            "**/*"
+          ]
         }
       ],
       "target": [
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },

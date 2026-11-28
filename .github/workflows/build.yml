@@ -99,15 +99,15 @@ jobs:
         with:
           generate_release_notes: true
           body: |
-            ## Paste2File v1.2.0 · 全平台支持保留表格与图片原格式
+            ## Paste2File ${{ github.ref_name }} · 桌面端架构重构与稳定性升级
 
-            把剪贴板里的大段对话、**网页/Word/Excel 表格、图文混排、截图**，一键转为排版清爽的 **PDF** 或极简 **TXT** 小文件发给微信好友——**完全不修改微信客户端，零封号风险**。
+            把剪贴板里的大段对话、**网页/Word/Excel 表格、图文混排、截图**，一键转为排版清爽的 **PDF** 或极简 **TXT** 小文件——**纯本地转换、零修改第三方客户端、GPLv3 开源**。
 
-            ### 本版核心升级
-            - **电脑端（Mac & Windows）**：智能保留富文本表格（边框/合并单元格）、内嵌与网页图片、Markdown/Excel 表格，以及纯截图直接转 PDF；
-            - **手机免安装网页版（PWA）**：支持绘制网格表格、富文本表格粘贴、以及粘贴/选取手机图片一起合成 PDF；
-            - **iPhone 快捷指令**：新增苹果签名 **`Paste2File-RichPDF.shortcut`**，直接保真转换剪贴板图文表格；
-            - **安卓原生 App**：支持原生矢量网格表格、剪贴板富文本表格、相册选图与直接分享图片转 PDF。
+            ### 本版核心优化
+            - **桌面端模块化重构（Mac & Windows）**：拆分解析器（Markdown / 对话 / 富文本净化）、导出器（HTML 构建 / 外链图内联 / PDF 打印）与原生剪贴板桥接层，结构更清晰、运行更稳健；
+            - **边界问题修复**：修复富文本 `align` 与 `style` 重复属性、历史记录无效时间格式化、损坏配置文件启动容错及附带图片渲染边界，补全异常处理与回归测试；
+            - **开源协议更新**：项目正式采用 **GNU GPLv3** 许可证；
+            - **全平台保留表格与图片原格式**：继续完整支持 Mac / Windows 桌面端、免安装手机网页版（PWA）、iPhone 签名快捷指令与安卓原生 App。
 
             ### 1. 免安装手机网页版（iPhone & 安卓通用，打开即用）
             👉 **https://sjw20051.github.io/Paste2File/**
@@ -123,7 +123,7 @@ jobs:
             | **安卓手机（原生 App）** | `Paste2File-*-android.apk` | 支持下拉开关 / 选中直转 / 矢量表格与图片转 PDF |
             | **iPhone 快捷指令（图文表格保真版）** | `Paste2File-RichPDF.shortcut` | 推荐！原格式保留网页表格、备忘录图文与截图 |
             | **iPhone 快捷指令（纯文美化 PDF）** | `Paste2File-PDF.shortcut` | 纯文字长对话套阅读卡片排版生成 PDF |
-            | **iPhone 快捷指令（极简 TXT）** | `Paste2File-TXT.shortcut` | 剪贴板长文一键转 TXT 分享给微信 |
+            | **iPhone 快捷指令（极简 TXT）** | `Paste2File-TXT.shortcut` | 剪贴板长文一键转 TXT 分享 |
 
             > **Mac 首次打开提示**：由于开源个人软件未购买苹果商业签名，首次双击如提示“无法验证开发者”，右键点击 `Paste2File.app` → 选择「打开」即可。
           files: |
