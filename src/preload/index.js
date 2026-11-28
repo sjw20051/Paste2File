@@ -1,6 +1,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('paste2file', {
+function subscribe(channel, callback) {
+  const listener = (_, payload) => callback(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
+contextBridge.exposeInMainWorld('desktopBridge', {
   getState: () => ipcRenderer.invoke('get-state'),
   updateSettings: (patch) => ipcRenderer.invoke('update-settings', patch),
   convertClipboard: (options) => ipcRenderer.invoke('convert-clipboard', options),
@@ -13,14 +19,6 @@ contextBridge.exposeInMainWorld('paste2file', {
   checkAccessibility: () => ipcRenderer.invoke('check-accessibility'),
   requestAccessibility: () => ipcRenderer.invoke('request-accessibility'),
   openAccessibilitySettings: () => ipcRenderer.invoke('open-accessibility-settings'),
-  onStateUpdated: (callback) => {
-    const handler = (_, state) => callback(state);
-    ipcRenderer.on('state-updated', handler);
-    return () => ipcRenderer.removeListener('state-updated', handler);
-  },
-  onToast: (callback) => {
-    const handler = (_, payload) => callback(payload);
-    ipcRenderer.on('toast', handler);
-    return () => ipcRenderer.removeListener('toast', handler);
-  }
+  onStateUpdated: (callback) => subscribe('state-updated', callback),
+  onToast: (callback) => subscribe('toast', callback)
 });

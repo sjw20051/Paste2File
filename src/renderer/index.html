@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Paste2File · 长文转文件助手</title>
+  <title>长文智能转档软件 V1.2</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -17,12 +17,12 @@
           </svg>
         </div>
         <div>
-          <h1 class="brand-title">Paste2File 长文转文件助手</h1>
-          <p class="brand-sub">大段对话一键变小文件，发微信清爽不刷屏</p>
+          <h1 class="brand-title">长文智能转档软件 <span class="ver-tag">V1.2</span></h1>
+          <p class="brand-sub">长段对话、表格与图文一键转为独立文件，便于聊天与办公协作发送</p>
         </div>
       </div>
       <div class="topbar-actions">
-        <div class="hotkey-pill" title="当前专属转换快捷键">
+        <div class="hotkey-pill" title="当前全局转档快捷键">
           <span class="dot"></span>
           <span>快捷键</span>
           <kbd id="hotkeyBadge">⌘ + ⇧ + V</kbd>
@@ -42,8 +42,8 @@
 
     <div id="accessibilityBanner" class="banner banner-warn hidden">
       <div class="banner-body">
-        <strong>Mac 提示：当前为“半自动粘贴”模式</strong>
-        <p>按快捷键后，文件已经自动生成并放进剪贴板，你只需再按一次 <code>Command + V</code> 就能粘进微信。想一步到位自动粘贴，给它开一次系统“辅助功能”权限即可。</p>
+        <strong>macOS 提示：当前为手动粘贴模式</strong>
+        <p>按快捷键后，文件已生成并写入系统剪贴板，按一次 <code>Command + V</code> 即可粘贴到会话窗口。开启系统“辅助功能”权限后可自动完成粘贴。</p>
       </div>
       <div class="banner-actions">
         <button id="btnOpenAccessibility" class="btn btn-warn-solid">去开启权限</button>
@@ -52,37 +52,36 @@
     </div>
 
     <nav class="tabs" role="tablist">
-      <button class="tab active" data-tab="playground">快速试转与使用说明</button>
+      <button class="tab active" data-tab="playground">快速试转与指引</button>
       <button class="tab" data-tab="settings">偏好设置</button>
       <button class="tab" data-tab="history">
-        最近转换
+        最近记录
         <span id="historyCount" class="count-pill">0</span>
       </button>
     </nav>
 
     <main class="content">
-      <!-- Tab 1: Playground & Guide -->
       <section id="tab-playground" class="tab-panel active">
         <div class="steps-grid">
           <div class="step-card">
             <span class="step-num">1</span>
             <div>
-              <h3>平时照常复制</h3>
-              <p>复制长段聊天记录、AI 回答或文章，普通粘贴不受任何影响。</p>
+              <h3>正常复制内容</h3>
+              <p>复制长段记录、网页表格、电子表格或截图，常规粘贴功能不受任何影响。</p>
             </div>
           </div>
           <div class="step-card">
             <span class="step-num">2</span>
             <div>
-              <h3>在微信按专属快捷键</h3>
-              <p>点进微信聊天框，按 <strong id="inlineHotkeyText">⌘ + ⇧ + V</strong>，文字瞬间变成精美小文件。</p>
+              <h3>按专属转档快捷键</h3>
+              <p>在聊天或文档输入框按 <strong id="inlineHotkeyText">⌘ + ⇧ + V</strong>，自动将剪贴板内容打包为文件。</p>
             </div>
           </div>
           <div class="step-card">
             <span class="step-num">3</span>
             <div>
-              <h3>回车发送，对方点开即看</h3>
-              <p>文件会自动贴进输入框，对方手机和电脑微信都能清爽阅读。</p>
+              <h3>确认发送，清晰阅读</h3>
+              <p>生成的文件自动贴入输入框，接收方在电脑与手机端均可直接点开浏览。</p>
             </div>
           </div>
         </div>
@@ -90,61 +89,63 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h2>效果试转台</h2>
-              <p class="muted">先在这里贴一段文字试试效果，立刻看看生成的 <strong id="currentFormatLabel">PDF（手机易读版）</strong> 长什么样。</p>
+              <h2>本地试转与效果预览</h2>
+              <p class="muted">在此粘贴任意文本、网页表格或图片，即时查看当前输出格式（<strong id="currentFormatLabel">PDF 移动阅读版</strong>）的成品效果。</p>
             </div>
             <div class="inline-actions">
-              <button id="btnFillSample" class="btn btn-ghost btn-sm">填入含表格示例</button>
+              <button id="btnFillSample" class="btn btn-ghost btn-sm">载入示例</button>
               <button id="btnClearInput" class="btn btn-ghost btn-sm">清空</button>
             </div>
           </div>
+
           <div id="richStatusBar" class="rich-bar hidden">
-            <span id="richStatusText">✨ 已捕获原格式（表格/富文本）</span>
-            <button id="btnClearRich" class="btn-link" type="button">仅保留纯文字</button>
+            <span id="richStatusText">已识别富文本结构，导出 PDF 时将保留原表格与图片</span>
+            <button id="btnClearRich" class="btn-link" type="button">仅保留纯文本</button>
           </div>
+
           <textarea
             id="playgroundInput"
             class="editor"
             rows="9"
-            placeholder="把任意大段对话、网页表格、Excel 数据或截图直接粘贴到这里，然后点下方“生成并打开预览”查看效果..."
+            placeholder="在此粘贴长段文字、Markdown 表格、网页富文本表格或截图，点击下方按钮即可预览或复制为文件..."
           ></textarea>
           <div id="pastedImagesBar" class="thumb-bar hidden"></div>
+
           <div class="card-foot">
             <span id="charCounter" class="muted">当前 0 字</span>
             <div class="inline-actions">
-              <button id="btnPreviewConvert" class="btn btn-secondary">生成并打开预览</button>
-              <button id="btnCopyConvert" class="btn btn-primary">生成并复制为文件</button>
+              <button id="btnPreviewConvert" class="btn btn-secondary">生成并预览</button>
+              <button id="btnCopyConvert" class="btn btn-primary">生成并复制文件</button>
             </div>
           </div>
         </div>
 
         <div class="tip-row">
-          <span>小提示：关闭此窗口不会退出软件，它会安静留在<strong id="trayLocationHint">屏幕顶部菜单栏</strong>，随时可用。</span>
-          <span id="accessibilityOkBadge" class="ok-badge hidden">✓ 已开启全自动粘贴</span>
+          <span>关闭主窗口后程序会继续常驻<strong id="trayLocationHint">屏幕顶部菜单栏</strong>，随时响应快捷键。</span>
+          <span id="accessibilityOkBadge" class="ok-badge hidden">已开启自动粘贴</span>
         </div>
       </section>
 
-      <!-- Tab 2: Settings -->
       <section id="tab-settings" class="tab-panel">
         <div class="card settings-card">
           <div class="setting-row">
             <div class="setting-info">
               <h3>输出文件格式</h3>
-              <p>PDF 排版最美观，手机和电脑微信点开直接看；TXT 体积最小，方便对方全选复制。</p>
+              <p>PDF 保留完整表格、图片与排版结构；TXT 体积最轻，便于接收方直接复制全文。</p>
             </div>
             <div class="segmented" id="formatSegment">
-              <button data-value="pdf" class="seg-btn active">PDF 精美文档</button>
+              <button data-value="pdf" class="seg-btn active">PDF 文档</button>
               <button data-value="txt" class="seg-btn">TXT 纯文本</button>
             </div>
           </div>
 
           <div class="setting-row" id="pdfStyleRow">
             <div class="setting-info">
-              <h3>PDF 排版风格</h3>
-              <p>手机易读版字号更大、更适合微信里竖屏直接滑动阅读；A4 版适合正式文档和打印。</p>
+              <h3>PDF 页面版式</h3>
+              <p>移动阅读版采用紧凑页宽与清晰字号，手机端无需缩放即可阅读；标准 A4 版适合宽表格与打印。</p>
             </div>
             <div class="segmented" id="pdfStyleSegment">
-              <button data-value="mobile" class="seg-btn active">手机易读版</button>
+              <button data-value="mobile" class="seg-btn active">移动阅读版</button>
               <button data-value="a4" class="seg-btn">标准 A4 版</button>
             </div>
           </div>
@@ -152,7 +153,7 @@
           <div class="setting-row" id="richFormatRow">
             <div class="setting-info">
               <h3>智能保留富文本表格与图片</h3>
-              <p>从网页、Word、Excel、飞书或 AI 页面复制表格和图片时，自动保留原表格边框与图片并适配 PDF 宽度。</p>
+              <p>从网页、文档编辑器或电子表格复制时，自动保留原表格边框、合并单元格与图片，并去除干扰样式。</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="chkPreserveRich" checked />
@@ -162,8 +163,8 @@
 
           <div class="setting-row" id="dialogueRow">
             <div class="setting-info">
-              <h3>自动识别对话气泡卡片</h3>
-              <p>当文字包含“我：/ AI：/ User: / 聊天时间戳”时，自动分段排版成清晰对话卡片。</p>
+              <h3>自动识别多轮对话卡片</h3>
+              <p>检测到多人发言前缀或聊天时间戳时，自动按发言人分块排版以增强可读性。</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="chkDetectDialogue" checked />
@@ -173,16 +174,16 @@
 
           <div class="setting-row setting-row-block">
             <div class="setting-info">
-              <h3>专属转换快捷键</h3>
-              <p>普通 <code>Command+V / Ctrl+V</code> 保持原样不拦截，只有按下面这个快捷键才转成文件。</p>
+              <h3>全局转档快捷键</h3>
+              <p>常规 <code>Command+V / Ctrl+V</code> 保持系统默认行为，仅在按下下方组合键时执行转档。</p>
             </div>
             <div id="shortcutOptions" class="shortcut-grid"></div>
           </div>
 
           <div class="setting-row">
             <div class="setting-info">
-              <h3>按快捷键后自动粘贴</h3>
-              <p>开启后，转完文件自动帮你在微信里按一次粘贴；关闭后则只放进剪贴板，由你自己按粘贴。</p>
+              <h3>转换完成后自动粘贴</h3>
+              <p>开启后自动向当前活动窗口发送粘贴指令；关闭后仅将文件写入剪贴板，由用户手动粘贴。</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="chkAutoPaste" checked />
@@ -192,8 +193,8 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <h3>转换完成通知提醒</h3>
-              <p>每次转完文件后在屏幕角落弹出轻量小提醒，显示文件名和大小。</p>
+              <h3>系统通知提示</h3>
+              <p>每次完成转换后显示轻量通知，展示生成的文件名与体积。</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="chkNotification" checked />
@@ -203,20 +204,20 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <h3>自动清理过期临时文件</h3>
-              <p>定期清理以前转出来的旧文件，避免长期积灰占硬盘。</p>
+              <h3>过期临时文件自动清理</h3>
+              <p>按设定周期自动清理早期生成的临时文件，避免长期占用磁盘空间。</p>
             </div>
             <select id="selCleanupDays" class="select">
               <option value="7">保留最近 7 天（推荐）</option>
               <option value="30">保留最近 30 天</option>
-              <option value="0">永久保留，不自动清理</option>
+              <option value="0">永久保留</option>
             </select>
           </div>
 
           <div class="setting-row">
             <div class="setting-info">
-              <h3>开机自动启动</h3>
-              <p>电脑开机后自动在菜单栏后台待命。</p>
+              <h3>登录系统时自动启动</h3>
+              <p>开机后自动在系统托盘后台静默运行。</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="chkOpenAtLogin" />
@@ -226,25 +227,24 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <h3>生成文件保存位置</h3>
+              <h3>本地输出目录</h3>
               <p id="outputDirText" class="mono-path">加载中...</p>
             </div>
-            <button id="btnOpenOutputDir" class="btn btn-secondary btn-sm">打开文件夹</button>
+            <button id="btnOpenOutputDir" class="btn btn-secondary btn-sm">打开目录</button>
           </div>
         </div>
       </section>
 
-      <!-- Tab 3: History -->
       <section id="tab-history" class="tab-panel">
         <div class="card">
           <div class="card-head">
             <div>
               <h2>最近转换记录</h2>
-              <p class="muted">这里保存最近 30 次生成的文件，随时可以重新复制发给其他好友。</p>
+              <p class="muted">保留最近 30 条记录，支持随时重新复制文件、本地打开或定位目录。</p>
             </div>
             <div class="inline-actions">
-              <button id="btnOpenDirFromHistory" class="btn btn-ghost btn-sm">打开文件夹</button>
-              <button id="btnClearHistory" class="btn btn-ghost btn-sm">清空记录</button>
+              <button id="btnOpenDirFromHistory" class="btn btn-ghost btn-sm">打开目录</button>
+              <button id="btnClearHistory" class="btn btn-ghost btn-sm">清空列表</button>
             </div>
           </div>
           <div id="historyList" class="history-list"></div>
@@ -255,6 +255,7 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="renderer.js"></script>
+  <script src="sample.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

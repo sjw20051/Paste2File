@@ -1,0 +1,126 @@
+const { escapeHtml } = require('./filename');
+const { detectDialogueTurns } = require('./dialogue');
+
+const ALLOWED_TAGS = new Set([
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
+  'img', 'figure', 'figcaption',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'p', 'div', 'section', 'article', 'span', 'br', 'hr',
+  'strong', 'b', 'em', 'i', 'u', 's', 'del', 'mark', 'sup', 'sub', 'small',
+  'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+  'blockquote', 'pre', 'code', 'a'
+]);
+
+const VOID_TAGS = new Set(['br', 'hr', 'img', 'col']);
+const SAFE_IMG_SRC_RE = /^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml);base64,|https?:\/\/|file:\/\/)/i;
+
+function stripHtmlTags(html) {
+  return String(html || '')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|head|noscript|iframe|object|embed)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr|li|h[1-6]|blockquote)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'");
+}
+
+function shouldUseRichHtml(html, plainText) {
+  const source = String(html || '').trim();
+  if (!source) return false;
+
+  if (/<table[\s>]/i.test(source) || /<img[\s>]/i.test(source)) {
+    return true;
+  }
+
+  const normalizedPlain = String(plainText || '').replace(/\r\n?/g, '\n').trim();
+  if (normalizedPlain && detectDialogueTurns(normalizedPlain)) {
+    return false;
+  }
+
+  // 纯文本已自带 Markdown 语法时优先走本地 Markdown 排版，避免带入网页外层杂乱 span
+  if (/(?:^|\n)#{1,4}\s+|```|\n\|.+\|\n\|[\s:|-]+\|/.test(normalizedPlain)) {
+    return false;
+  }
+
+  const hasBlockStructure = /<(?:h[1-6]|ul|ol|blockquote|pre)[\s>]/i.test(source);
+  const hasStyledBlocks = /<(?:strong|b|em|mark|code)[\s>]/i.test(source) && /<(?:p|div|li)[\s>]/i.test(source);
+  return hasBlockStructure || hasStyledBlocks;
+}
+
+function filterAttributes(tagName, rawAttrs) {
+  if (!rawAttrs || !rawAttrs.trim()) return '';
+  const kept = [];
+  const attrRe = /([a-zA-Z0-9:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  let match;
+
+  while ((match = attrRe.exec(rawAttrs)) !== null) {
+    const name = match[1].toLowerCase();
+    const val = match[2] ?? match[3] ?? match[4] ?? '';
+    if (name.startsWith('on')) continue;
+
+    if ((tagName === 'td' || tagName === 'th') && (name === 'colspan' || name === 'rowspan')) {
+      const span = parseInt(val, 10);
+      if (Number.isFinite(span) && span >= 1 && span <= 50) {
+        kept.push(`${name}="${span}"`);
+      }
+    } else if (tagName === 'img' && name === 'src') {
+      const src = val.trim();
+      if (SAFE_IMG_SRC_RE.test(src)) {
+        kept.push(`src="${escapeHtml(src)}"`);
+      }
+    } else if (tagName === 'img' && name === 'alt') {
+      kept.push(`alt="${escapeHtml(val.slice(0, 120))}"`);
+    } else if (tagName === 'a' && name === 'href') {
+      const href = val.trim();
+      if (/^https?:\/\//i.test(href)) {
+        kept.push(`href="${escapeHtml(href)}"`);
+      }
+    } else if (name === 'align' && /^(?:left|center|right)$/i.test(val.trim())) {
+      kept.push(`style="text-align:${val.trim().toLowerCase()}"`);
+    } else if (name === 'style') {
+      const align = val.match(/text-align\s*:\s*(left|center|right)/i);
+      if (align) {
+        kept.push(`style="text-align:${align[1].toLowerCase()}"`);
+      }
+    }
+  }
+
+  return kept.length ? ` ${kept.join(' ')}` : '';
+}
+
+function sanitizeRichHtml(rawHtml) {
+  let html = String(rawHtml || '');
+  const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  if (bodyMatch) html = bodyMatch[1];
+
+  html = html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style|iframe|object|embed|form|input|button|select|textarea|noscript|head|title|meta|link|svg)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(meta|link|base|input|source|track)[^>]*\/?>/gi, '');
+
+  html = html.replace(/<\/?([a-zA-Z0-9]+)([^>]*)>/g, (full, rawTag, rawAttrs) => {
+    const tag = rawTag.toLowerCase();
+    if (!ALLOWED_TAGS.has(tag)) return '';
+    if (full.startsWith('</')) return `</${tag}>`;
+
+    const attrs = filterAttributes(tag, rawAttrs);
+    if (tag === 'img' && !attrs.includes('src=')) return '';
+    return VOID_TAGS.has(tag) ? `<${tag}${attrs} />` : `<${tag}${attrs}>`;
+  });
+
+  return html
+    .replace(/<table([^>]*)>/gi, '<div class="table-wrap"><table$1>')
+    .replace(/<\/table>/gi, '</table></div>')
+    .trim();
+}
+
+module.exports = {
+  stripHtmlTags,
+  shouldUseRichHtml,
+  sanitizeRichHtml
+};

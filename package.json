@@ -2,7 +2,7 @@
   "name": "paste2file",
   "productName": "Paste2File",
   "version": "1.2.0",
-  "description": "长文转文件助手：一键把剪贴板长文本转为精美 PDF 或 TXT 文件并粘贴到微信",
+  "description": "长文智能转档软件：一键将剪贴板长文本、富文本表格与图片转为 PDF 或 TXT 文件并写入剪贴板",
   "author": "sjw20051",
   "license": "GPL-3.0-only",
   "homepage": "https://github.com/sjw20051/Paste2File",
@@ -13,9 +13,10 @@
   "main": "src/main/index.js",
   "scripts": {
     "start": "electron .",
+    "check": "node scripts/check-code.js",
     "build:mac-helper": "node scripts/build-mac-helper.js",
     "generate:icons": "node scripts/generate-icons.js",
-    "test": "node tests/run-tests.js",
+    "test": "npm run check && node tests/run-tests.js",
     "build:mac": "npm run build:mac-helper && npm run generate:icons && electron-builder --mac --publish never",
     "build:mac:local": "npm run build:mac-helper && npm run generate:icons && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --dir --publish never",
     "build:win": "npm run generate:icons && electron-builder --win --publish never"
@@ -56,6 +57,7 @@
       ],
       "hardenedRuntime": false,
       "extendInfo": {
+        "CFBundleDisplayName": "长文智能转档软件",
         "LSUIElement": true
       }
     },
