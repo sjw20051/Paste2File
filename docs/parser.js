@@ -209,7 +209,7 @@
         continue;
       }
 
-      const fenceMatch = trimmed.match(/^```([a-zA-Z0-9_+-]*)$/);
+      const fenceMatch = trimmed.match(/^```([^\s`]*)/);
       if (fenceMatch) {
         const lang = fenceMatch[1] || '';
         const codeLines = [];
@@ -313,6 +313,10 @@
           break;
         }
         paraLines.push(stripInlineMarkdown(cur));
+        i += 1;
+      }
+      if (paraLines.length === 0) {
+        paraLines.push(stripInlineMarkdown(lines[i]));
         i += 1;
       }
       blocks.push({ type: 'paragraph', lines: paraLines });

@@ -168,7 +168,7 @@ function readParagraph(lines, start) {
 function parseNextBlock(lines, idx) {
   const trimmed = lines[idx].trim();
 
-  const fenceMatch = trimmed.match(/^```([a-zA-Z0-9_+-]*)$/);
+  const fenceMatch = trimmed.match(/^```([^\s`]*)/);
   if (fenceMatch) return readCodeFence(lines, idx, fenceMatch[1]);
   if (startsPipeTable(lines, idx)) return readPipeTable(lines, idx);
   if (startsTsvTable(lines, idx)) return readTsvTable(lines, idx);

@@ -489,25 +489,29 @@
 
         const slice = [];
         let sliceH = padTop + headerNeed;
+        let consumedCount = 0;
 
-        // If continuing a split table on a new page, repeat its header row automatically
+        // If continuing a split table on a new page, repeat its header row only when header + row still fits
         if (!isFirstChunk && idx < items.length && items[idx].kind === 'table-row' && items[idx].headerMetric) {
           const repeatHeader = {
             kind: 'table-header',
             metric: items[idx].headerMetric,
             height: items[idx].headerMetric.height
           };
-          slice.push(repeatHeader);
-          sliceH += repeatHeader.height;
+          if (cursorY + sliceH + repeatHeader.height + items[idx].height + padBottom <= maxY) {
+            slice.push(repeatHeader);
+            sliceH += repeatHeader.height;
+          }
         }
 
         while (idx < items.length) {
           const item = items[idx];
-          if (slice.length > 0 && cursorY + sliceH + item.height + padBottom > maxY) {
+          if (consumedCount > 0 && cursorY + sliceH + item.height + padBottom > maxY) {
             break;
           }
           slice.push(item);
           sliceH += item.height;
+          consumedCount += 1;
           idx += 1;
         }
         const totalSegH = sliceH + padBottom;

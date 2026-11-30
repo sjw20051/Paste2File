@@ -4,6 +4,7 @@ const views = window.DesktopViews;
 let toastTimer = null;
 let capturedHtml = '';
 let capturedImages = [];
+let justPastedRich = false;
 
 const ELEMENT_IDS = [
   'hotkeyBadge', 'inlineHotkeyText', 'trayLocationHint', 'currentFormatLabel',
@@ -134,6 +135,11 @@ function handlePlaygroundPaste(event) {
   const html = data.getData('text/html');
   if (html && (/<table[\s>]/i.test(html) || /<img[\s>]/i.test(html))) {
     capturedHtml = html;
+    justPastedRich = true;
+    refreshAttachments();
+  } else if (data.getData('text/plain')) {
+    capturedHtml = '';
+    justPastedRich = false;
     refreshAttachments();
   }
 
@@ -201,7 +207,15 @@ function bindEvents() {
   });
 
   els.playgroundInput.addEventListener('paste', handlePlaygroundPaste);
-  els.playgroundInput.addEventListener('input', updateCounter);
+  els.playgroundInput.addEventListener('input', () => {
+    if (justPastedRich) {
+      justPastedRich = false;
+    } else if (capturedHtml) {
+      capturedHtml = '';
+      refreshAttachments();
+    }
+    updateCounter();
+  });
 
   els.btnClearRich.addEventListener('click', () => {
     capturedHtml = '';

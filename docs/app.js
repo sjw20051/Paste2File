@@ -28,6 +28,7 @@ AI：没问题！已经为你梳理好清晰表格与流程，群里点开文件
   };
   let capturedRichHtml = '';
   let attachedImages = [];
+  let justPastedRich = false;
   let lastResult = null;
   let toastTimer = null;
 
@@ -299,9 +300,9 @@ AI：没问题！已经为你梳理好清晰表格与流程，群里点开文件
       return;
     }
 
-    if (text) els.textInput.value = text;
+    els.textInput.value = text;
     capturedRichHtml = /<table[\s>]/i.test(html) || /<img[\s>]/i.test(html) ? html : '';
-    if (imgs.length) attachedImages = imgs;
+    attachedImages = imgs;
     renderAttachments();
     updateTextMeta();
 
@@ -348,6 +349,11 @@ AI：没问题！已经为你梳理好清晰表格与流程，群里点开文件
       const html = dt.getData('text/html');
       if (html && (/<table[\s>]/i.test(html) || /<img[\s>]/i.test(html))) {
         capturedRichHtml = html;
+        justPastedRich = true;
+        renderAttachments();
+      } else if (dt.getData('text/plain')) {
+        capturedRichHtml = '';
+        justPastedRich = false;
         renderAttachments();
       }
       const items = Array.from(dt.items || []);
@@ -383,7 +389,15 @@ AI：没问题！已经为你梳理好清晰表格与流程，群里点开文件
       showToast('已切回纯文字/Markdown 排版', 'success');
     });
 
-    els.textInput.addEventListener('input', updateTextMeta);
+    els.textInput.addEventListener('input', () => {
+      if (justPastedRich) {
+        justPastedRich = false;
+      } else if (capturedRichHtml) {
+        capturedRichHtml = '';
+        renderAttachments();
+      }
+      updateTextMeta();
+    });
 
     els.btnSample.addEventListener('click', () => {
       capturedRichHtml = '';

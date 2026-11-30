@@ -59,13 +59,30 @@ class TextParserTest {
 
     @Test
     fun parseRichHtmlTablesToBlocks_extractsHtmlTableCleanly() {
-        val html = "<div><p>对比表</p><table><tr><th>项目</th><th>费用</th></tr><tr><td>交通</td><td>60元</td></tr></table></div>"
+        val html = "<div><p>对比表</p><table><tr><th>项目</th><th>费用</th></tr><tr><td>交通</td><td>60元</td></tr><tr><td>List&lt;String&gt;</td><td>a &lt; b &amp;&amp; c &gt; d</td></tr></table></div>"
         val blocks = TextParser.parseRichHtmlTablesToBlocks(html)
         assertNotNull(blocks)
         val tbl = blocks!!.filterIsInstance<ContentBlock.Table>().firstOrNull()
         assertNotNull(tbl)
         assertEquals(listOf("项目", "费用"), tbl!!.headers)
         assertEquals(listOf("交通", "60元"), tbl.rows[0])
+        assertEquals(listOf("List<String>", "a < b && c > d"), tbl.rows[1])
+    }
+
+    @Test
+    fun parseMarkdownToBlocks_handlesCodeFenceWithInfoStringWithoutHanging() {
+        val md = "```js title=demo.js\nconst a = 1 < 2;\n```"
+        val blocks = TextParser.parseMarkdownToBlocks(md)
+        assertEquals(1, blocks.size)
+        val code = blocks[0] as ContentBlock.Code
+        assertEquals("js", code.lang)
+        assertEquals("const a = 1 < 2;", code.text)
+    }
+
+    @Test
+    fun stripHtmlToPlainText_decodesEntitiesAfterStrippingTags() {
+        val plain = TextParser.stripHtmlToPlainText("<p>Hello <b>List&lt;Int&gt;</b> &amp;lt;</p>")
+        assertEquals("Hello List<Int> &lt;", plain)
     }
 
     @Test

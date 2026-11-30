@@ -73,9 +73,26 @@ function bindGlobalShortcut() {
   }
 }
 
+function isLaunchedHidden() {
+  if (process.argv.includes('--hidden')) return true;
+  if (isMac) {
+    try {
+      return Boolean(app.getLoginItemSettings().wasOpenedAsHidden);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 function applyLoginItem(openAtLogin) {
   try {
-    app.setLoginItemSettings({ openAtLogin: Boolean(openAtLogin), openAsHidden: true });
+    const enabled = Boolean(openAtLogin);
+    app.setLoginItemSettings({
+      openAtLogin: enabled,
+      openAsHidden: true,
+      args: isMac ? [] : (enabled ? ['--hidden'] : [])
+    });
   } catch (err) {
     console.warn('[startup] 更新开机启动项失败:', err.message);
   }
@@ -169,7 +186,12 @@ function bootstrapApp() {
 
   runtime.trayController.init();
   bindGlobalShortcut();
-  createMainWindow();
+
+  if (isLaunchedHidden()) {
+    if (isMac && app.dock) app.dock.hide();
+  } else {
+    createMainWindow();
+  }
 }
 
 if (!app.requestSingleInstanceLock()) {

@@ -3,7 +3,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const rootDir = path.resolve(__dirname, '..');
-const scanRoots = ['src', 'scripts', 'tests'];
+const scanRoots = ['src', 'docs', 'scripts', 'tests'];
 
 function collectJsFiles(dir) {
   const results = [];

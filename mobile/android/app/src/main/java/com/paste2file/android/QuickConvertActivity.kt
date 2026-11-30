@@ -58,6 +58,12 @@ class QuickConvertActivity : AppCompatActivity() {
             return
         }
         val prefs = PrefsStore.load(this)
+        val plainText = if (rawText.isNotBlank()) rawText else TextParser.stripHtmlToPlainText(richHtml.orEmpty())
+        if (prefs.format == "txt" && plainText.isBlank() && images.isNotEmpty()) {
+            Toast.makeText(this, "TXT 纯文本不支持图片，请打开应用切回 PDF 格式", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         scope.launch {
             try {
                 val exported = withContext(Dispatchers.IO) {

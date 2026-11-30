@@ -102,7 +102,8 @@ object FileExporter {
 
         val now = Date()
         return if (prefs.format == "txt") {
-            exportTxt(rawText, outputDir, now)
+            val plain = if (rawText.isNotBlank()) rawText else TextParser.stripHtmlToPlainText(richHtml.orEmpty())
+            exportTxt(plain, outputDir, now)
         } else {
             val bitmaps = imageUris.mapNotNull { decodeSampledBitmap(context, it) }
             try {
@@ -464,37 +465,57 @@ object FileExporter {
                         }
                         is ContentBlock.Quote -> {
                             val layout = makeLayout(blk.lines.joinToString("\n"), quotePaint, innerW - 16)
-                            val h = layout.height + 12f
-                            rows.add(PdfRowItem(h + 4f) { c, y ->
-                                fillPaint.color = Color.parseColor("#F8FAFC")
-                                c.drawRect(innerX, y, innerX + innerW, y + h, fillPaint)
-                                fillPaint.color = Color.parseColor("#07C160")
-                                c.drawRect(innerX, y, innerX + 3f, y + h, fillPaint)
-                                c.save()
-                                c.translate(innerX + 11f, y + 6f)
-                                layout.draw(c)
-                                c.restore()
-                            })
+                            for (lineIdx in 0 until layout.lineCount) {
+                                val start = layout.getLineStart(lineIdx)
+                                val end = layout.getLineEnd(lineIdx)
+                                val lineText = layout.text.subSequence(start, end).toString().trimEnd('\n')
+                                val topPad = if (lineIdx == 0) 6f else 0f
+                                val botPad = if (lineIdx == layout.lineCount - 1) 6f else 0f
+                                val lh = (layout.getLineBottom(lineIdx) - layout.getLineTop(lineIdx)).toFloat()
+                                val rowH = lh + topPad + botPad
+                                rows.add(PdfRowItem(rowH) { c, y ->
+                                    fillPaint.color = Color.parseColor("#F8FAFC")
+                                    c.drawRect(innerX, y, innerX + innerW, y + rowH, fillPaint)
+                                    fillPaint.color = Color.parseColor("#07C160")
+                                    c.drawRect(innerX, y, innerX + 3f, y + rowH, fillPaint)
+                                    val sl = makeLayout(lineText, quotePaint, innerW - 16)
+                                    c.save()
+                                    c.translate(innerX + 11f, y + topPad)
+                                    sl.draw(c)
+                                    c.restore()
+                                })
+                            }
+                            rows.add(PdfRowItem(6f) { _, _ -> })
                         }
                         is ContentBlock.Code -> {
-                            val layout = makeLayout(blk.text, codePaint, innerW - 16)
-                            val langH = if (blk.lang.isNotEmpty()) 17f else 0f
-                            val h = langH + layout.height + 14f
-                            rows.add(PdfRowItem(h + 5f) { c, y ->
-                                fillPaint.color = Color.parseColor("#F8FAFC")
-                                c.drawRoundRect(RectF(innerX, y, innerX + innerW, y + h), 6f, 6f, fillPaint)
-                                strokePaint.color = Color.parseColor("#E2E8F0")
-                                c.drawRoundRect(RectF(innerX, y, innerX + innerW, y + h), 6f, 6f, strokePaint)
-                                if (blk.lang.isNotEmpty()) {
+                            if (blk.lang.isNotEmpty()) {
+                                val langText = blk.lang.uppercase(Locale.US)
+                                rows.add(PdfRowItem(18f) { c, y ->
                                     fillPaint.color = Color.parseColor("#EEF2F6")
-                                    c.drawRect(innerX + 1f, y + 1f, innerX + innerW - 1f, y + langH, fillPaint)
-                                    c.drawText(blk.lang.uppercase(Locale.US), innerX + 8f, y + 12.5f, metaPaint)
-                                }
-                                c.save()
-                                c.translate(innerX + 8f, y + langH + 7f)
-                                layout.draw(c)
-                                c.restore()
-                            })
+                                    c.drawRect(innerX, y, innerX + innerW, y + 18f, fillPaint)
+                                    c.drawText(langText, innerX + 8f, y + 12.5f, metaPaint)
+                                })
+                            }
+                            val layout = makeLayout(blk.text.ifEmpty { " " }, codePaint, innerW - 16)
+                            for (lineIdx in 0 until layout.lineCount) {
+                                val start = layout.getLineStart(lineIdx)
+                                val end = layout.getLineEnd(lineIdx)
+                                val lineText = layout.text.subSequence(start, end).toString().trimEnd('\n')
+                                val topPad = if (lineIdx == 0 && blk.lang.isEmpty()) 6f else 0f
+                                val botPad = if (lineIdx == layout.lineCount - 1) 6f else 0f
+                                val lh = (layout.getLineBottom(lineIdx) - layout.getLineTop(lineIdx)).toFloat()
+                                val rowH = lh + topPad + botPad
+                                rows.add(PdfRowItem(rowH) { c, y ->
+                                    fillPaint.color = Color.parseColor("#F8FAFC")
+                                    c.drawRect(innerX, y, innerX + innerW, y + rowH, fillPaint)
+                                    val sl = makeLayout(lineText.ifEmpty { " " }, codePaint, innerW - 16)
+                                    c.save()
+                                    c.translate(innerX + 8f, y + topPad)
+                                    sl.draw(c)
+                                    c.restore()
+                                })
+                            }
+                            rows.add(PdfRowItem(7f) { _, _ -> })
                         }
                         is ContentBlock.Table -> {
                             val colWidths = computeColWidths(blk.headers, blk.rows, innerW.toFloat())
@@ -522,19 +543,23 @@ object FileExporter {
 
                     val slice = mutableListOf<PdfRowItem>()
                     var sliceH = padTop + headerHNeed
+                    var consumedCount = 0
                     if (!firstChunk && idx < rows.size && rows[idx].repeatHeader != null) {
                         val rep = rows[idx].repeatHeader!!
-                        slice.add(rep)
-                        sliceH += rep.height
+                        if (cursorY + sliceH + rep.height + rows[idx].height + padBottom <= maxY) {
+                            slice.add(rep)
+                            sliceH += rep.height
+                        }
                     }
 
                     while (idx < rows.size) {
                         val r = rows[idx]
-                        if (slice.isNotEmpty() && cursorY + sliceH + r.height + padBottom > maxY) {
+                        if (consumedCount > 0 && cursorY + sliceH + r.height + padBottom > maxY) {
                             break
                         }
                         slice.add(r)
                         sliceH += r.height
+                        consumedCount++
                         idx++
                     }
                     val totalSegH = sliceH + padBottom

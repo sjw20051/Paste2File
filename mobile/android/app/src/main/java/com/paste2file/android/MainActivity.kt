@@ -30,6 +30,7 @@ class MainActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var prefs: AppPrefs
     private var capturedHtml: String? = null
+    private var suppressHtmlClear = false
     private val selectedImages = mutableListOf<Uri>()
 
     private lateinit var btnPasteAndShare: MaterialButton
@@ -143,22 +144,21 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
+                if (!suppressHtmlClear) {
+                    capturedHtml = null
+                }
                 updateMeta()
             }
         })
 
         btnSample.setOnClickListener {
-            capturedHtml = null
             selectedImages.clear()
-            etContent.setText(SAMPLE_TEXT)
-            updateMeta()
+            setContentText(SAMPLE_TEXT, null)
         }
 
         btnClear.setOnClickListener {
-            capturedHtml = null
             selectedImages.clear()
-            etContent.setText("")
-            updateMeta()
+            setContentText("", null)
         }
 
         btnPickImages.setOnClickListener {
@@ -171,10 +171,9 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "剪贴板里没有检测到文字、表格或图片", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            capturedHtml = clipHtml
             selectedImages.clear()
             selectedImages.addAll(clipImages)
-            etContent.setText(clipText)
+            setContentText(clipText, clipHtml)
             convertAndAct(clipText, clipHtml, clipImages, previewOnly = false)
         }
 
@@ -187,6 +186,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setContentText(text: String, html: String?) {
+        capturedHtml = html
+        suppressHtmlClear = true
+        try {
+            etContent.setText(text)
+        } finally {
+            suppressHtmlClear = false
+        }
+        updateMeta()
+    }
+
     @Suppress("DEPRECATION")
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
@@ -197,8 +207,8 @@ class MainActivity : AppCompatActivity() {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
             val sharedHtml = intent.getStringExtra(Intent.EXTRA_HTML_TEXT)
             if (sharedText.isNotBlank() || !sharedHtml.isNullOrBlank()) {
-                capturedHtml = sharedHtml
-                etContent.setText(sharedText)
+                selectedImages.clear()
+                setContentText(sharedText, sharedHtml)
                 convertAndAct(sharedText, sharedHtml, emptyList(), previewOnly = false)
             }
         } else if (action == Intent.ACTION_SEND && type.startsWith("image/")) {
@@ -210,7 +220,7 @@ class MainActivity : AppCompatActivity() {
             if (uri != null) {
                 selectedImages.clear()
                 selectedImages.add(uri)
-                updateMeta()
+                setContentText("", null)
                 convertAndAct("", null, listOf(uri), previewOnly = false)
             }
         } else if (action == Intent.ACTION_SEND_MULTIPLE && type.startsWith("image/")) {
@@ -222,7 +232,7 @@ class MainActivity : AppCompatActivity() {
             if (!uris.isNullOrEmpty()) {
                 selectedImages.clear()
                 selectedImages.addAll(uris)
-                updateMeta()
+                setContentText("", null)
                 convertAndAct("", null, uris, previewOnly = false)
             }
         }

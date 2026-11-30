@@ -1,0 +1,28 @@
+{
+  "filenameCases": [
+    {
+      "input": "### 关于研发例会/方案:对比?*<>|\n正文内容",
+      "ext": "pdf",
+      "expectedFileName": "关于研发例会 方案 对比_1127_1435.pdf"
+    },
+    {
+      "input": "陈晨 2026-11-27 14:20\n季度测试方案与预算确认",
+      "ext": "txt",
+      "expectedFileName": "季度测试方案与预算确认_1127_1435.txt"
+    }
+  ],
+  "dialogueCase": {
+    "input": "我：如何设计对照实验？\n\n助手：可以分三步：\n1. 基线\n2. 重复性\n\n我：明白",
+    "expectedTurns": 3,
+    "firstSpeaker": "我",
+    "secondSpeaker": "助手"
+  },
+  "articleCase": "这是一篇普通文章。\n注意：请勿跳过安全检查。\n第三段继续说明细节。",
+  "codeFenceInfoCase": {
+    "input": "```js title=demo.js highlight=1\nconst x = 1 < 2;\n```",
+    "expectedLang": "js",
+    "expectedBody": "const x = 1 < 2;"
+  },
+  "markdownTableCase": "| 方案 | 预算 |\n| --- | ---: |\n| 方案A | 1200元 |\n| 方案B | 1850元 |",
+  "tsvTableCase": "姓名\t得分\n陈晨\t95\n林涛\t88"
+}

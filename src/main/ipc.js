@@ -1,4 +1,5 @@
 const fs = require('fs');
+const path = require('path');
 const { ipcMain, shell, systemPreferences } = require('electron');
 const { getPasteKeyLabel } = require('./config');
 const {
@@ -9,8 +10,17 @@ const {
 
 const isMac = process.platform === 'darwin';
 
-function hasLocalFile(filePath) {
-  return Boolean(filePath && fs.existsSync(filePath));
+function isAllowedOutputFile(filePath, outputDir) {
+  if (typeof filePath !== 'string' || !filePath || !outputDir) return false;
+  if (!fs.existsSync(filePath) || !fs.existsSync(outputDir)) return false;
+  try {
+    const realRoot = fs.realpathSync(outputDir);
+    const realFile = fs.realpathSync(filePath);
+    const rel = path.relative(realRoot, realFile);
+    return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel) && fs.statSync(realFile).isFile());
+  } catch {
+    return false;
+  }
 }
 
 function registerConversionHandlers(converter) {
@@ -40,8 +50,8 @@ function registerConversionHandlers(converter) {
 
 function registerFileHandlers(store, getAppState, onStateChange) {
   ipcMain.handle('copy-history-file', async (_, filePath) => {
-    if (!hasLocalFile(filePath)) {
-      return { ok: false, message: '该文件已被清理或移动。' };
+    if (!isAllowedOutputFile(filePath, store.outputDir)) {
+      return { ok: false, message: '该文件不在输出目录内，或已被清理移动。' };
     }
     const res = await copyFileToClipboard(filePath);
     const pasteKey = getPasteKeyLabel();
@@ -54,13 +64,13 @@ function registerFileHandlers(store, getAppState, onStateChange) {
   });
 
   ipcMain.handle('open-file', async (_, filePath) => {
-    if (!hasLocalFile(filePath)) return false;
+    if (!isAllowedOutputFile(filePath, store.outputDir)) return false;
     await shell.openPath(filePath);
     return true;
   });
 
   ipcMain.handle('reveal-file', (_, filePath) => {
-    if (!hasLocalFile(filePath)) return false;
+    if (!isAllowedOutputFile(filePath, store.outputDir)) return false;
     shell.showItemInFolder(filePath);
     return true;
   });
@@ -120,4 +130,7 @@ function registerIpcHandlers({
   registerAccessibilityHandlers(onStateChange);
 }
 
-module.exports = { registerIpcHandlers };
+module.exports = {
+  registerIpcHandlers,
+  isAllowedOutputFile
+};

@@ -2,6 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const {
   buildSmartFilename,
@@ -10,19 +11,28 @@ const {
   escapeHtml
 } = require('../src/main/parser/filename');
 const { detectDialogueTurns } = require('../src/main/parser/dialogue');
-const { shouldUseRichHtml, sanitizeRichHtml } = require('../src/main/parser/htmlSanitizer');
+const { renderMarkdownBlocks } = require('../src/main/parser/markdown');
+const { stripHtmlTags, shouldUseRichHtml, sanitizeRichHtml } = require('../src/main/parser/htmlSanitizer');
 const {
   buildTextDocumentHtml,
   buildRichDocumentHtml,
   buildImageDocumentHtml
 } = require('../src/main/export/htmlBuilder');
+const {
+  inlineExternalImages,
+  isPrivateIp,
+  isValidImageBuffer
+} = require('../src/main/export/imageInliner');
 const { AppStore } = require('../src/main/store');
+const { isAllowedOutputFile } = require('../src/main/ipc');
 const { exportTxtFile, cleanupOldFiles } = require('../src/main/export/fileExporter');
 const {
   getWinScriptPath,
   copyFileToClipboard,
   inspectMacPasteboard
 } = require('../src/main/platform/bridge');
+const pwaParser = require('../docs/parser');
+const golden = require('./fixtures/parser-golden.json');
 
 async function run() {
   const fixedDate = new Date(2026, 10, 27, 14, 35);
@@ -37,18 +47,41 @@ async function run() {
       });
   }
 
-  console.log('Running desktop unit & platform tests...');
+  console.log('Running desktop, PWA & security unit tests...');
 
-  await test('智能文件名提取中文标题并清除跨平台非法字符', () => {
-    const res = buildSmartFilename('### 关于研发例会/方案:对比?*<>|\n正文内容', 'pdf', fixedDate);
-    assert.strictEqual(res.fileName, '关于研发例会 方案 对比_1127_1435.pdf');
-    assert(!/[\\/:*?"<>|]/.test(res.fileName));
+  await test('跨端黄金用例：桌面端与 PWA 智能文件名、对话检测、表格解析一致', () => {
+    for (const c of golden.filenameCases) {
+      assert.strictEqual(buildSmartFilename(c.input, c.ext, fixedDate).fileName, c.expectedFileName);
+      assert.strictEqual(pwaParser.buildSmartFilename(c.input, c.ext, fixedDate).fileName, c.expectedFileName);
+    }
+
+    const dTurns = detectDialogueTurns(golden.dialogueCase.input);
+    const pTurns = pwaParser.detectDialogueTurns(golden.dialogueCase.input);
+    assert.strictEqual(dTurns.length, golden.dialogueCase.expectedTurns);
+    assert.strictEqual(pTurns.length, golden.dialogueCase.expectedTurns);
+    assert.strictEqual(dTurns[0].speaker, golden.dialogueCase.firstSpeaker);
+    assert.strictEqual(pTurns[1].speaker, golden.dialogueCase.secondSpeaker);
+
+    assert.strictEqual(detectDialogueTurns(golden.articleCase), null);
+    assert.strictEqual(pwaParser.detectDialogueTurns(golden.articleCase), null);
+
+    const pMdBlocks = pwaParser.parseMarkdownToBlocks(golden.markdownTableCase);
+    assert.strictEqual(pMdBlocks.find((b) => b.type === 'table').rows.length, 2);
+    const pTsvBlocks = pwaParser.parseMarkdownToBlocks(golden.tsvTableCase);
+    assert.strictEqual(pTsvBlocks.find((b) => b.type === 'table').headers[0], '姓名');
   });
 
-  await test('智能文件名跳过聊天时间戳行并取正文首句', () => {
-    const res = buildSmartFilename('陈晨 2026-11-27 14:20\n季度测试方案与预算确认', 'txt', fixedDate);
-    assert.strictEqual(res.title, '季度测试方案与预算确认');
-    assert.strictEqual(res.fileName, '季度测试方案与预算确认_1127_1435.txt');
+  await test('代码围栏带附加参数时桌面端与 PWA 均正常解析且不死循环', () => {
+    const { input, expectedLang, expectedBody } = golden.codeFenceInfoCase;
+    const desktopHtml = renderMarkdownBlocks(input);
+    assert(desktopHtml.includes(`<div class="code-lang">${expectedLang}</div>`));
+    assert(desktopHtml.includes('const x = 1 &lt; 2;'));
+
+    const pwaBlocks = pwaParser.parseMarkdownToBlocks(input);
+    assert.strictEqual(pwaBlocks.length, 1);
+    assert.strictEqual(pwaBlocks[0].type, 'code');
+    assert.strictEqual(pwaBlocks[0].lang, expectedLang);
+    assert.strictEqual(pwaBlocks[0].text, expectedBody);
   });
 
   await test('智能文件名规避 Windows 保留名与空白文本', () => {
@@ -62,18 +95,7 @@ async function run() {
     assert.strictEqual(out.slice(1), '第一行\r\n第二行\r\n第三行');
   });
 
-  await test('对话解析器识别多轮问答且不误判普通正文', () => {
-    const sample = '我：如何设计对照实验？\n\n助手：可以分三步：\n1. 基线\n2. 重复性\n\n我：明白';
-    const turns = detectDialogueTurns(sample);
-    assert(Array.isArray(turns) && turns.length === 3);
-    assert.strictEqual(turns[0].speaker, '我');
-    assert.strictEqual(turns[1].speaker, '助手');
-
-    const article = '这是一篇普通文章。\n注意：请勿跳过安全检查。\n第三段继续说明细节。';
-    assert.strictEqual(detectDialogueTurns(article), null);
-  });
-
-  await test('Markdown 渲染严格转义脚本标签并支持代码块', () => {
+  await test('Markdown 渲染严格转义脚本标签并支持代码块与表格', () => {
     const text = '# 标题\n\n包含 **加粗** 和 `<script>alert(1)</script>`\n\n```js\nconst x = 1 < 2;\n```';
     const html = buildTextDocumentHtml(text, { pdfStyle: 'mobile', detectDialogue: true, createdAt: fixedDate });
     assert(!html.includes('<script>alert(1)</script>'));
@@ -81,21 +103,13 @@ async function run() {
     assert(html.includes('<strong>加粗</strong>'));
     assert(html.includes('class="code-wrap"'));
     assert.strictEqual(escapeHtml('<a>"b"</a>'), '&lt;a&gt;&quot;b&quot;&lt;/a&gt;');
+
+    const tblHtml = buildTextDocumentHtml(golden.markdownTableCase, { pdfStyle: 'mobile', detectDialogue: false, createdAt: fixedDate });
+    assert(tblHtml.includes('<table>'));
+    assert(tblHtml.includes('style="text-align:right">1200元</td>'));
   });
 
-  await test('Markdown 管道表格与 Excel 制表符表格正确渲染为 HTML 表格', () => {
-    const md = '| 方案 | 预算 |\n| --- | ---: |\n| 方案A | 1200元 |\n| 方案B | 1850元 |';
-    const html = buildTextDocumentHtml(md, { pdfStyle: 'mobile', detectDialogue: false, createdAt: fixedDate });
-    assert(html.includes('<table>'));
-    assert(html.includes('style="text-align:right">1200元</td>'));
-
-    const tsv = '姓名\t得分\n陈晨\t95\n林涛\t88';
-    const tsvHtml = buildTextDocumentHtml(tsv, { pdfStyle: 'a4', detectDialogue: false, createdAt: fixedDate });
-    assert(tsvHtml.includes('<table>'));
-    assert(tsvHtml.includes('陈晨'));
-  });
-
-  await test('富文本净化器保留表格、合并单元格与图片并过滤脚本和异常样式', () => {
+  await test('富文本净化器保留表格、合并单元格与图片并正确处理转义尖括号', () => {
     const dirty = '<div><script>alert(1)</script><table style="width:2000px"><tr><th colspan="2" align="center" style="text-align:right" onclick="evil()">汇总</th></tr><tr><td><img src="data:image/png;base64,AAAA" onerror="evil()" /><img src="javascript:alert(1)" /></td><td>100</td></tr></table></div>';
     assert.strictEqual(shouldUseRichHtml(dirty, '汇总 100'), true);
     assert.strictEqual(shouldUseRichHtml('<span>我：你好\n助手：你好</span>', '我：你好\n助手：你好'), false);
@@ -110,6 +124,8 @@ async function run() {
     assert.strictEqual((clean.match(/style="text-align:/g) || []).length, 1);
     assert(clean.includes('data:image/png;base64,AAAA'));
 
+    assert.strictEqual(stripHtmlTags('<td>List&lt;String&gt; &amp;lt;</td>').trim(), 'List<String> &lt;');
+
     const richDoc = buildRichDocumentHtml(clean, { pdfStyle: 'mobile', plainText: '汇总报表', createdAt: fixedDate });
     assert(richDoc.includes('图文表格'));
     const imgDoc = buildImageDocumentHtml(['data:image/png;base64,AAAA'], { pdfStyle: 'mobile', createdAt: fixedDate });
@@ -121,6 +137,71 @@ async function run() {
     });
     assert(textWithImg.includes('data:image/png;base64,BBBB'));
     assert(!textWithImg.includes('javascript:evil'));
+  });
+
+  await test('图片内联器保留超过 20 张已内联 Data URI，并拦截私网 SSRF 与伪造本地文件', async () => {
+    const manyDataImgs = Array.from({ length: 24 }, (_, idx) => `<img src="data:image/png;base64,IMG${idx}" />`).join('');
+    const preserved = await inlineExternalImages(manyDataImgs);
+    assert.strictEqual((preserved.match(/data:image\/png;base64,IMG/g) || []).length, 24);
+    assert(!preserved.includes('img-missing'));
+
+    assert.strictEqual(isPrivateIp('127.0.0.1'), true);
+    assert.strictEqual(isPrivateIp('10.0.0.5'), true);
+    assert.strictEqual(isPrivateIp('169.254.169.254'), true);
+    assert.strictEqual(isPrivateIp('192.168.1.10'), true);
+    assert.strictEqual(isPrivateIp('::1'), true);
+    assert.strictEqual(isPrivateIp('::ffff:127.0.0.1'), true);
+    assert.strictEqual(isPrivateIp('8.8.8.8'), false);
+    assert.strictEqual(isValidImageBuffer(Buffer.from('plain text'), 'image/png'), false);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paste2file-img-'));
+    try {
+      const secretTxt = path.join(tmpDir, 'secret.txt');
+      const fakePng = path.join(tmpDir, 'fake.png');
+      const realPng = path.join(__dirname, '..', 'assets', 'icon.png');
+      fs.writeFileSync(secretTxt, 'TOP_SECRET_KEY', 'utf8');
+      fs.writeFileSync(fakePng, 'NOT_A_REAL_PNG', 'utf8');
+
+      const mixedHtml = [
+        `<img src="${pathToFileURL(secretTxt).href}" />`,
+        `<img src="${pathToFileURL(fakePng).href}" />`,
+        `<img src="${pathToFileURL(realPng).href}" />`,
+        `<img src="http://127.0.0.1:9/private.png" />`
+      ].join('');
+
+      const out = await inlineExternalImages(mixedHtml);
+      assert(!out.includes(Buffer.from('TOP_SECRET_KEY').toString('base64')));
+      assert(!out.includes(Buffer.from('NOT_A_REAL_PNG').toString('base64')));
+      assert(out.includes('data:image/png;base64,'));
+      assert.strictEqual((out.match(/img-missing/g) || []).length, 3);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('IPC 文件目录边界校验严格拒绝输出目录外路径与符号链接逃逸', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paste2file-ipc-'));
+    try {
+      const outputDir = path.join(tmpRoot, 'generated');
+      fs.mkdirSync(outputDir, { recursive: true });
+      const insideFile = path.join(outputDir, 'ok.pdf');
+      const outsideFile = path.join(tmpRoot, 'secret.txt');
+      fs.writeFileSync(insideFile, 'ok');
+      fs.writeFileSync(outsideFile, 'secret');
+
+      assert.strictEqual(isAllowedOutputFile(insideFile, outputDir), true);
+      assert.strictEqual(isAllowedOutputFile(outsideFile, outputDir), false);
+      assert.strictEqual(isAllowedOutputFile(path.join(outputDir, '..', 'secret.txt'), outputDir), false);
+      assert.strictEqual(isAllowedOutputFile(outputDir, outputDir), false);
+
+      if (process.platform !== 'win32') {
+        const linkPath = path.join(outputDir, 'escape.pdf');
+        fs.symlinkSync(outsideFile, linkPath);
+        assert.strictEqual(isAllowedOutputFile(linkPath, outputDir), false);
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 
   await test('设置存储持久化写入并校验磁盘与增量字段合法性', () => {

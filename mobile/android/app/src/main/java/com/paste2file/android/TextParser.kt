@@ -222,7 +222,7 @@ object TextParser {
                 continue
             }
 
-            val fence = Regex("^```([a-zA-Z0-9_+-]*)$").matchEntire(trimmed)
+            val fence = Regex("^```([^\\s`]*)").find(trimmed)
             if (fence != null) {
                 val lang = fence.groupValues[1]
                 val codeLines = mutableListOf<String>()
@@ -326,6 +326,10 @@ object TextParser {
                 para.add(stripInlineMarkdown(cur))
                 i++
             }
+            if (para.isEmpty()) {
+                para.add(stripInlineMarkdown(lines[i]))
+                i++
+            }
             blocks.add(ContentBlock.Paragraph(para))
         }
 
@@ -334,16 +338,24 @@ object TextParser {
 
     private fun decodeHtmlEntities(str: String): String {
         return str
+            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("</(p|div|tr|li|h[1-6]|blockquote)>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("<[^>]+>"), "")
             .replace("&nbsp;", " ")
-            .replace("&amp;", "&")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&quot;", "\"")
             .replace("&#39;", "'")
-            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-            .replace(Regex("<[^>]+>"), "")
+            .replace("&amp;", "&")
             .replace(Regex("[ \\t]+"), " ")
             .trim()
+    }
+
+    fun stripHtmlToPlainText(html: String): String {
+        val cleaned = html
+            .replace(Regex("<!--[\\s\\S]*?-->"), " ")
+            .replace(Regex("<(script|style|head|noscript)[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE), " ")
+        return decodeHtmlEntities(cleaned)
     }
 
     /**

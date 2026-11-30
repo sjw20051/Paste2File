@@ -54,6 +54,13 @@ app.whenReady().then(async () => {
           richHtml,
           images: [${JSON.stringify(iconDataUrl)}]
         });
+        const longCell = '这是一段超长单元格说明文字用于触发跨页单行超页边界检查。'.repeat(45);
+        const stressRows = Array.from({ length: 12 }, (_, idx) => '| 行' + (idx + 1) + ' | ' + (idx === 10 ? longCell : '常规内容说明') + ' |').join('\\n');
+        const stressMd = '### 极端分页与围栏参数测试\\n\\n\`\`\`js title=demo.js\\nconst a = 1;\\n\`\`\`\\n\\n| 编号 | 详细说明 |\\n| --- | --- |\\n' + stressRows;
+        const stressPdf = await window.Paste2FilePdfEngine.renderTextToPdf(stressMd, {
+          pdfStyle: 'mobile',
+          detectDialogue: false
+        });
         const binToBase64 = (u8) => {
           let s = '';
           for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
@@ -65,7 +72,9 @@ app.whenReady().then(async () => {
           mobileBase64: binToBase64(pdf.pdfBytes),
           richName: richPdf.fileName,
           richPages: richPdf.pageCount,
-          richBase64: binToBase64(richPdf.pdfBytes)
+          richBase64: binToBase64(richPdf.pdfBytes),
+          stressPages: stressPdf.pageCount,
+          stressBytes: stressPdf.pdfBytes.length
         };
       })();
     `);
@@ -77,12 +86,15 @@ app.whenReady().then(async () => {
     assert(richBuf.slice(0, 5).toString('ascii') === '%PDF-', 'PWA rich PDF header invalid');
     assert(mobileBuf.length > 10000, 'PWA mobile PDF unexpectedly tiny');
     assert(richBuf.length > 10000, 'PWA rich PDF unexpectedly tiny');
+    assert(res.stressPages >= 2 && res.stressPages < 20, 'Unexpected stress page count: ' + res.stressPages);
+    assert(res.stressBytes > 10000, 'PWA stress PDF unexpectedly tiny');
 
     fs.writeFileSync(path.join(outDir, 'pwa-table-img.pdf'), mobileBuf);
     fs.writeFileSync(path.join(outDir, 'pwa-rich-html.pdf'), richBuf);
 
     console.log(`PWA table+img PDF OK: ${res.mobileName} (${res.mobilePages} pages, ${mobileBuf.length} bytes)`);
     console.log(`PWA rich HTML PDF OK: ${res.richName} (${res.richPages} pages, ${richBuf.length} bytes)`);
+    console.log(`PWA stress table+fence PDF OK: (${res.stressPages} pages, ${res.stressBytes} bytes)`);
     console.log('PWA E2E test PASSED!');
     app.exit(0);
   } catch (err) {
