@@ -1,7 +1,7 @@
 {
   "name": "paste2file",
   "productName": "Paste2File",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "长文智能转档软件：一键将剪贴板长文本、富文本表格与图片转为 PDF 或 TXT 文件并写入剪贴板",
   "author": "sjw20051",
   "license": "GPL-3.0-only",
