@@ -1,104 +1,179 @@
 <p align="center">
-  <img src="assets/icon.png" width="88" height="88" alt="Paste2File Icon" />
+  <img src="assets/icon.png" width="92" height="92" alt="秒贴长文智能转档软件图标" />
 </p>
 
-<h1 align="center">Paste2File · 长文转文件助手（全平台版）</h1>
+<h1 align="center">秒贴 · 长文智能转档软件（V1.0）</h1>
 
 <p align="center">
-  把复制的大段对话、AI 回答或长文章，一键转成排版清爽的 <b>PDF</b> 或极简 <b>TXT</b> 小文件发给微信好友。<br />
-  <b>支持 Mac · Windows · iPhone · 安卓 · 手机免安装网页版 · 不修改微信本体 · 零封号风险</b>
+  把剪贴板或本地长文本、富文本表格、对话记录与多图，一键排版并离线转为<br />
+  <b>PDF · Word (.docx) · HTML · Markdown (.md) · TXT</b> 专业文档
 </p>
 
 <p align="center">
-  <a href="https://sjw20051.github.io/Paste2File/"><b>📱 手机免安装网页版（打开即用）</b></a>
-  &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/sjw20051/Paste2File/releases"><b>📦 下载 Mac / Windows / 安卓 / iPhone 包</b></a>
+  <b>100% 本地离线处理 · 零第三方运行时依赖 · 原生浅色/深色外观 · 支持 macOS 与 Windows</b>
+</p>
+
+<p align="center">
+  <a href="#界面预览">界面预览</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#核心能力">核心能力</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#快速开始">快速开始</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#项目结构">项目结构</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://github.com/sjw20051/Paste2File/releases">下载发行版</a>
 </p>
 
 ---
 
-## 为什么做这个工具？
+## 简介
 
-日常在微信里转发大段 AI 对话、会议纪要或长文章时，直接粘贴会出现超长聊天框刷屏，对方在手机上很难阅读。
+在日常办公、科研整理与即时通讯协作中，直接粘贴长篇报告、AI 对话、网页表格或实验记录往往会造成排版错乱、刷屏难读或敏感信息外泄。
 
-**Paste2File** 完全在系统/本地层工作，**绝不修改或入侵微信软件**：
-- **电脑端（Mac & Windows）**：普通 `Command+V / Ctrl+V` 完全不受影响；需要转文件时按专属快捷键（默认 `Command+Shift+V` / `Ctrl+Shift+V`），瞬间把剪贴板长文、**网页/Word/Excel 表格、图文混排或截图**保留原格式打包成精美 PDF 或 TXT，直接以文件形式粘进微信聊天框，回车即发！
-- **手机端（iPhone & 安卓）**：支持免安装离线网页版（PWA，支持表格绘制与贴图/选图合成 PDF）、iPhone「轻点背面两下」极速快捷指令（含图文表格保真版），以及安卓原生 App（下拉状态栏快捷开关 + 选中文字菜单 + 矢量表格与图片转 PDF）！
+**秒贴长文智能转档软件（简称「秒贴」）** 是一款注重速度、排版质感与数据隐私的跨平台桌面文档工具：
 
-> 除了微信，在**飞书、钉钉、QQ、Slack、邮件**等任何支持发送文件的软件里也同样通用。
+- **即贴即转，无缝发送**：普通复制粘贴完全不受影响；按下全局快捷键（默认 `Command+Shift+V` / `Ctrl+Shift+V`），自动将剪贴板内容排版生成文件并写入系统文件剪贴板，可在任意聊天软件、邮件或网盘中直接粘贴发送。
+- **实时预览，所见即所得**：采用无界分栏工作台，左侧编辑或拖入文档/图片，右侧实时呈现分页、脱敏、主题与水印效果。
+- **全本地零依赖引擎**：`dependencies: {}`，核心 Markdown/HTML 解析、隐私脱敏、离线公式排版与原生 OOXML Word (`.docx`) 打包全部在本地纯代码完成，文本与图片绝不上传任何云端服务器。
 
 ---
 
-## 生成效果预览（手机微信易读 PDF）
+## 界面预览
 
-自动识别多轮对话气泡（如 `我：` / `AI：` / `User:` / 聊天记录时间戳），支持标题、列表、引用与代码块排版，在手机微信点开无需放大就能舒适阅读：
+### 主工作台（浅色模式 · 实时分栏预览与隐私脱敏）
 
 <p align="center">
-  <img src="assets/preview-pdf.png" width="380" alt="Paste2File 生成的对话 PDF 预览" />
+  <img src="screenshots/workspace-light.png" width="100%" alt="秒贴长文智能转档软件浅色模式工作台" />
 </p>
+
+### 深色模式 & 排版与脱敏配置
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="screenshots/workspace-dark.png" width="100%" alt="秒贴深色模式主界面" /><br />
+      <sub>原生深色模式（支持跟随系统 / 浅色 / 深色切换）</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="screenshots/templates-light.png" width="100%" alt="排版与隐私脱敏配置页" /><br />
+      <sub>6 大模板、4 套主题、精细 PDF 控件与隐私脱敏</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## 全平台快速上手
+## 核心能力
 
-### 1. 手机免安装网页版（iPhone & 安卓通用，零门槛）
-* 直接用手机浏览器打开：**https://sjw20051.github.io/Paste2File/**
-* 支持离线使用（PWA），iPhone Safari / 安卓 Chrome 点「添加到主屏幕」即可像原生 App 一样使用；
-* **100% 本地转换，文字绝不上传服务器**，生成后自动调起手机系统分享发给微信好友。
-
-### 2. iPhone 极速快捷指令（敲两下手机背面触发）
-* 从 [Releases 页面](https://github.com/sjw20051/Paste2File/releases) 或 [`mobile/ios-shortcut/`](mobile/ios-shortcut/README.md) 下载苹果官方签名的 **`Paste2File-PDF.shortcut`**（或 `Paste2File-TXT.shortcut`）；
-* 在 iPhone「设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下」绑定该快捷指令，以后复制长文后**敲两下手机背面**即可秒转文件发微信！
-
-### 3. 安卓原生 App（`.apk` 安装包）
-* 从 [Releases 页面](https://github.com/sjw20051/Paste2File/releases) 下载 **`Paste2File-*-android.apk`** 安装；
-* 采用安卓原生矢量 PDF 引擎，生成文件小、中文字体清晰可选中复制，支持 3 种快捷触发：
-  1. App 内一键「读取剪贴板并一键发微信」；
-  2. 下拉通知栏快捷磁贴 **「长文转文件」**；
-  3. 任意 App 内长按选中文字 → 弹出菜单点 **「转文件发微信」**！
-
-### 4. 电脑端（Mac & Windows）
-前往 [Releases 页面](https://github.com/sjw20051/Paste2File/releases) 下载对应版本：
-
-| 电脑系统 | 下载文件 | 使用方式 |
+### 1. 五种主流格式，一键本地输出
+| 输出格式 | 适用场景 | 引擎亮点 |
 | --- | --- | --- |
-| **Mac（苹果芯片 M1/M2/M3/M4）** | `Paste2File-*-mac-arm64.zip` | 解压后双击 `Paste2File.app` |
-| **Mac（Intel 芯片）** | `Paste2File-*-mac-x64.zip` | 解压后双击 `Paste2File.app` |
-| **Windows（绿色免安装版）** | `Paste2File-*-win-portable-x64.exe` | 双击直接运行 |
-| **Windows（安装版）** | `Paste2File-*-win-setup-x64.exe` | 按向导安装即可 |
+| **PDF (`.pdf`)** | 移动端阅读、正式汇报、归档打印 | 手机长图版 / A4 版自由切换，支持横/竖版纸张、精细页边距、页码对齐与隐藏 |
+| **Word (`.docx`)** | 二次编辑、论文与公文提交 | 纯 Node.js 自研零依赖 OOXML 生成器，支持标题、表格、对话块、横竖版及内嵌高清图注 |
+| **HTML (`.html`)** | 独立离线网页分享与归档 | 内联样式与 Base64 图像，单文件免联网直接打开 |
+| **Markdown (`.md`)** | 知识库沉淀、笔记迁移 | 内置 HTML → GFM Markdown 反向清洗引擎，保留表格与层级结构 |
+| **TXT (`.txt`)** | 极致轻量纯文本存档 | 自动 UTF-8 BOM 与跨平台换行规范，兼容 Windows 记事本 |
 
-> **Mac 首次使用提示**：如提示“无法验证开发者”，右键 `Paste2File.app` → 选择「打开」即可；在主界面开启一次系统「辅助功能」权限即可按一下 `Command+Shift+V` 全自动粘贴进微信。
+### 2. 智能结构识别与增强排版
+- **多轮对话自动识别**：自动识别 `我：`、`AI：`、`User:`、聊天时间戳等结构，渲染为清晰易读的对话气泡。
+- **增强 Markdown & 离线公式**：支持表格、代码块、任务清单（`- [x]`）、高亮（`==...==`）、删除线（`~~...~~`）、脚注（`[^1]`）、化学上下标（`H~2~O`、`ΔΔG^‡^`）以及纯离线 LaTeX 数学公式（`$...$`、`$$...$$`）。
+- **富文本表格与图注**：从网页、表格或文档复制的富文本保留合并单元格与层级；支持全窗口拖拽多图、自由调整图片顺序并为每张图添加图注。
+
+### 3. 隐私安全脱敏（导出前自动打码）
+- 一键开启本地隐私脱敏，支持 **手机号、18 位身份证号、邮箱地址、银行卡号、IPv4、API Key / Token** 以及**自定义替换词典**（`原词=>替换词`）。
+- 采用安全圆点掩码（`•`）并仅作用于文本节点，不破坏 Markdown 语法、HTML 标签结构或内联图片 Data URI，实时预览与最终导出完全一致。
+
+### 4. 模板、主题与专业修饰
+- **6 大内置场景模板**：支持手机对话速读、会议纪要、科研笔记、表格汇总、正式公文等一键套用，并支持新建/管理个人自定义模板。
+- **4 套视觉主题**：晴空苹果蓝、商务公文、学术笔记、极简黑白。
+- **自动目录与安全水印**：长文档自动抽取标题生成可点击目录（TOC）；支持自定义斜纹防泄露水印与多种智能文件命名规则。
+
+### 5. 批量转档、合订本与效率守卫
+- **批量转档 & 合订本模式**：一次拖入多份文档（`.md` / `.txt` / `.html` / `.htm` / `.csv`），既可逐一批量输出，也可一键合并为带章节标题与总目录的完整合订本。
+- **剪贴板长文智能守卫**：可选开启后台轻量监听，检测到复制超长文本或网页表格时自动提醒一键转档。
+- **历史记录与系统诊断**：保留最近 100 条转档记录（支持单条清理、一键定位与格式统计），内置 5 项运行环境自检诊断报告。
 
 ---
 
-## 目录结构
+## 快速开始
 
-```text
-├── src/                    # Mac & Windows 桌面端源码（Electron）
-├── native/                 # Mac 原生 Swift 剪贴板工具 & Windows PowerShell 桥接
-├── docs/                   # 手机免安装网页版（PWA，部署于 GitHub Pages）
-├── mobile/
-│   ├── ios-shortcut/       # iPhone 签名快捷指令 (.shortcut) 与配置指南
-│   └── android/            # 安卓原生 Kotlin App 工程（矢量 PDF + 磁贴 + 选中菜单）
-├── tests/                  # 单元测试与端到端 PDF 测试
-└── .github/workflows/      # GitHub Actions 全平台自动测试、打包与发布
-```
+### 方式一：下载安装包（推荐）
 
----
+前往 [Releases 页面](https://github.com/sjw20051/Paste2File/releases) 获取对应系统的桌面端安装包：
 
-## 本地开发命令
+| 操作系统 | 安装包命名 | 使用方式 |
+| --- | --- | --- |
+| **macOS（Apple Silicon M1–M4）** | `MiaoTie-1.0.0-mac-arm64.zip` | 解压后打开 `秒贴长文智能转档软件.app` |
+| **macOS（Intel 芯片）** | `MiaoTie-1.0.0-mac-x64.zip` | 解压后打开 `秒贴长文智能转档软件.app` |
+| **Windows（绿色便携版）** | `MiaoTie-1.0.0-win-portable-x64.exe` | 双击直接运行，无需安装 |
+| **Windows（安装向导版）** | `MiaoTie-1.0.0-win-setup-x64.exe` | 按向导完成安装即可 |
+
+> **macOS 提示**：首次启用「全局快捷键自动粘贴」时，按界面指引在「系统设置 → 隐私与安全性 → 辅助功能」中授权一次即可；如仅使用主界面手动导出与复制，无需额外权限。
+
+### 方式二：从源码运行与打包
+
+环境要求：**Node.js 18+**（macOS 如需编译原生剪贴板工具需安装 Xcode Command Line Tools）。
 
 ```bash
-npm install                 # 安装桌面端依赖
-npm run build:mac-helper    # Mac 端编译原生剪贴板小工具
-npm start                   # 启动桌面端开发模式
-npm test                    # 运行单元测试与平台剪贴板检查
-npm run build:mac           # 打包 Mac 版（x64 + arm64）
-npm run build:win           # 在 Windows 上打包 .exe（或双击 build-win.bat）
+# 1. 克隆仓库并安装开发依赖
+git clone https://github.com/sjw20051/Paste2File.git
+cd Paste2File
+npm install
+
+# 2. macOS 编译通用原生剪贴板辅助工具（arm64 + x86_64）
+npm run build:mac-helper
+
+# 3. 启动桌面应用
+npm start
+```
+
+常用研发与构建命令：
+
+```bash
+npm test                  # 语法校验（35 个 JS 文件）+ 20 项核心单元测试
+npm run check             # 仅运行语法与规范检查
+npm run generate:icons    # 重新生成 macOS / Windows 应用图标与托盘图标
+npm run build:mac:local   # 本地快速打包未签名 macOS .app
+npm run build:mac         # 打包 macOS 发行版（arm64 + x64）
+npm run build:win         # 打包 Windows 便携版与安装版（或运行 build-win.bat）
 ```
 
 ---
 
-## 开源协议
+## 移动端与轻量扩展（附带子模块）
 
-本项目基于 [GNU General Public License v3.0 (GPLv3)](LICENSE) 开源：欢迎免费使用、学习与贡献代码；任何基于本项目的修改与再分发需遵循相同开源协议并公开源码。
+除旗舰桌面端外，仓库中还保留以下轻量移动端扩展组件：
+
+- **离线网页版（PWA）**：位于 [`docs/`](docs/)，部署于 [GitHub Pages](https://sjw20051.github.io/Paste2File/)，手机浏览器打开即可本地转 PDF/TXT。
+- **iOS 快捷指令**：位于 [`mobile/ios-shortcut/`](mobile/ios-shortcut/README.md)，支持绑定「轻点背面两下」快速触发。
+- **Android 原生工程**：位于 [`mobile/android/`](mobile/android/)，支持下拉磁贴与系统选中文字菜单。
+
+---
+
+## 项目结构
+
+```text
+├── src/
+│   ├── main/
+│   │   ├── parser/           # Markdown/公式解析、对话识别、HTML 净化与转 MD、隐私脱敏、结构分析
+│   │   ├── export/           # 5 格式导出调度、原生 Word(.docx) 构建器、HTML/PDF 排版模板与图片内联
+│   │   ├── platform/         # macOS / Windows 系统剪贴板与快捷键桥接
+│   │   ├── clipboardWatcher.js # 后台剪贴板长文守卫
+│   │   ├── diagnostics.js    # 运行环境与权限自检报告
+│   │   └── store.js / ipc.js # 本地持久化存储、模板/历史管理与安全 IPC 通信
+│   ├── preload/              # 沙箱安全预加载桥接层（含拖拽文件路径解析）
+│   └── renderer/             # 无界苹果原生风格桌面界面（浅色/深色主题、实时预览与批量合订）
+├── native/                   # macOS Swift 原生剪贴板助手 & Windows PowerShell 桥接脚本
+├── scripts/                  # 图标生成、代码检查、原生编译与文档导出脚本
+├── tests/                    # 单元测试套件与 Electron 端到端集成测试
+├── screenshots/              # README 展示用实机高清截图
+├── docs/                     # 移动端离线 PWA 网页版
+└── mobile/                   # iOS 快捷指令 & Android 原生工程
+```
+
+---
+
+## 许可协议
+
+详见仓库根目录的 [LICENSE](LICENSE) 文件。
