@@ -501,7 +501,7 @@ object FileExporter {
                                 val start = layout.getLineStart(lineIdx)
                                 val end = layout.getLineEnd(lineIdx)
                                 val lineText = layout.text.subSequence(start, end).toString().trimEnd('\n')
-                                val topPad = if (lineIdx == 0 && blk.lang.isEmpty()) 6f else 0f
+                                val topPad = if (lineIdx == 0) (if (blk.lang.isEmpty()) 6f else 5f) else 0f
                                 val botPad = if (lineIdx == layout.lineCount - 1) 6f else 0f
                                 val lh = (layout.getLineBottom(lineIdx) - layout.getLineTop(lineIdx)).toFloat()
                                 val rowH = lh + topPad + botPad

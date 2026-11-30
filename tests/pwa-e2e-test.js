@@ -96,9 +96,11 @@ app.whenReady().then(async () => {
     console.log(`PWA rich HTML PDF OK: ${res.richName} (${res.richPages} pages, ${richBuf.length} bytes)`);
     console.log(`PWA stress table+fence PDF OK: (${res.stressPages} pages, ${res.stressBytes} bytes)`);
     console.log('PWA E2E test PASSED!');
+    fs.rmSync(outDir, { recursive: true, force: true });
     app.exit(0);
   } catch (err) {
     console.error('PWA E2E test FAILED:', err);
+    fs.rmSync(outDir, { recursive: true, force: true });
     app.exit(1);
   } finally {
     if (!win.isDestroyed()) win.destroy();

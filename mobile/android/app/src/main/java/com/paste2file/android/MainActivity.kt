@@ -284,7 +284,8 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "请先粘贴文字/表格或添加图片", Toast.LENGTH_SHORT).show()
             return
         }
-        if (prefs.format == "txt" && rawText.isBlank() && images.isNotEmpty()) {
+        val plainText = if (rawText.isNotBlank()) rawText else TextParser.stripHtmlToPlainText(richHtml.orEmpty())
+        if (prefs.format == "txt" && plainText.isBlank() && images.isNotEmpty()) {
             Toast.makeText(this, "TXT 纯文本不支持图片，请先切回 PDF 格式", Toast.LENGTH_SHORT).show()
             return
         }

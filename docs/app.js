@@ -302,6 +302,7 @@ AI：没问题！已经为你梳理好清晰表格与流程，群里点开文件
 
     els.textInput.value = text;
     capturedRichHtml = /<table[\s>]/i.test(html) || /<img[\s>]/i.test(html) ? html : '';
+    justPastedRich = false;
     attachedImages = imgs;
     renderAttachments();
     updateTextMeta();
@@ -347,11 +348,12 @@ AI：没问题！已经为你梳理好清晰表格与流程，群里点开文件
       const dt = event.clipboardData;
       if (!dt) return;
       const html = dt.getData('text/html');
+      const plain = dt.getData('text/plain');
       if (html && (/<table[\s>]/i.test(html) || /<img[\s>]/i.test(html))) {
         capturedRichHtml = html;
-        justPastedRich = true;
+        justPastedRich = Boolean(plain);
         renderAttachments();
-      } else if (dt.getData('text/plain')) {
+      } else if (plain) {
         capturedRichHtml = '';
         justPastedRich = false;
         renderAttachments();
@@ -385,6 +387,7 @@ AI：没问题！已经为你梳理好清晰表格与流程，群里点开文件
 
     els.btnClearRich.addEventListener('click', () => {
       capturedRichHtml = '';
+      justPastedRich = false;
       renderAttachments();
       showToast('已切回纯文字/Markdown 排版', 'success');
     });
@@ -401,6 +404,7 @@ AI：没问题！已经为你梳理好清晰表格与流程，群里点开文件
 
     els.btnSample.addEventListener('click', () => {
       capturedRichHtml = '';
+      justPastedRich = false;
       attachedImages = [];
       els.textInput.value = SAMPLE_TEXT;
       renderAttachments();
@@ -409,6 +413,7 @@ AI：没问题！已经为你梳理好清晰表格与流程，群里点开文件
 
     els.btnClear.addEventListener('click', () => {
       capturedRichHtml = '';
+      justPastedRich = false;
       attachedImages = [];
       els.textInput.value = '';
       els.previewCard.classList.add('hidden');

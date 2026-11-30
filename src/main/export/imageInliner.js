@@ -20,6 +20,8 @@ const EXT_TO_MIME = {
   '.svg': 'image/svg+xml'
 };
 
+const ALLOWED_IMAGE_MIMES = new Set(Object.values(EXT_TO_MIME));
+
 function isPrivateIpv4(ip) {
   const parts = ip.split('.').map(Number);
   if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
@@ -34,19 +36,67 @@ function isPrivateIpv4(ip) {
   return false;
 }
 
+function parseIpv6Groups(rawAddress) {
+  const raw = rawAddress.split('%')[0];
+  let expanded = raw;
+  const lastColon = raw.lastIndexOf(':');
+  if (lastColon !== -1 && raw.slice(lastColon + 1).includes('.')) {
+    const v4Parts = raw.slice(lastColon + 1).split('.').map(Number);
+    if (v4Parts.length !== 4 || v4Parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return null;
+    }
+    const hi = ((v4Parts[0] << 8) | v4Parts[1]).toString(16);
+    const lo = ((v4Parts[2] << 8) | v4Parts[3]).toString(16);
+    expanded = `${raw.slice(0, lastColon)}:${hi}:${lo}`;
+  }
+
+  const halves = expanded.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - (left.length + right.length);
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 0)) {
+    return null;
+  }
+
+  const allHex = [...left, ...Array(Math.max(0, missing)).fill('0'), ...right];
+  if (allHex.length !== 8) return null;
+  const groups = allHex.map((h) => (/^[0-9a-f]{1,4}$/i.test(h) ? parseInt(h, 16) : -1));
+  return groups.some((n) => n < 0) ? null : groups;
+}
+
+function ipv4FromGroups(hi, lo) {
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+}
+
 function isPrivateIp(address) {
   const raw = String(address || '').trim().toLowerCase();
   if (!raw) return true;
   if (net.isIPv4(raw)) return isPrivateIpv4(raw);
   if (!net.isIPv6(raw)) return true;
 
-  if (raw === '::' || raw === '::1') return true;
-  if (raw.startsWith('::ffff:')) {
-    const mapped = raw.slice(7);
-    if (net.isIPv4(mapped)) return isPrivateIpv4(mapped);
+  const g = parseIpv6Groups(raw);
+  if (!g) return true;
+
+  const allPrefixZero = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
+  // :: / ::1 / IPv4-compatible ::a.b.c.d
+  if (allPrefixZero && g[5] === 0) {
+    if (g[6] === 0 && (g[7] === 0 || g[7] === 1)) return true;
+    return isPrivateIpv4(ipv4FromGroups(g[6], g[7]));
+  }
+  // IPv4-mapped ::ffff:a.b.c.d
+  if (allPrefixZero && g[5] === 0xffff) {
+    return isPrivateIpv4(ipv4FromGroups(g[6], g[7]));
+  }
+  // NAT64 well-known 64:ff9b::/96 & local-use 64:ff9b:1::/48
+  if (g[0] === 0x0064 && g[1] === 0xff9b && ((g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) || g[2] === 0x0001)) {
     return true;
   }
-  if (/^(?:fc|fd|ff|fe[89ab])/.test(raw)) return true;
+  // Unique-local fc00::/7, link-local fe80::/10, site-local fec0::/10, multicast ff00::/8, doc 2001:db8::/32
+  if ((g[0] & 0xfe00) === 0xfc00) return true;
+  if ((g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0) return true;
+  if ((g[0] & 0xff00) === 0xff00) return true;
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return true;
   return false;
 }
 
@@ -102,6 +152,38 @@ function isValidImageBuffer(buf, mime) {
   return false;
 }
 
+async function readResponseWithLimit(resp, maxBytes, controller) {
+  const declaredLen = Number(resp.headers.get('content-length'));
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    controller.abort();
+    return null;
+  }
+
+  if (!resp.body || typeof resp.body.getReader !== 'function') {
+    const buf = Buffer.from(await resp.arrayBuffer());
+    return buf.length > 0 && buf.length <= maxBytes ? buf : null;
+  }
+
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        controller.abort();
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return total > 0 ? Buffer.concat(chunks, total) : null;
+}
+
 async function readLocalImage(fileUri) {
   try {
     const filePath = fileURLToPath(fileUri);
@@ -148,13 +230,10 @@ async function fetchRemoteImage(url) {
 
     if (!resp || !resp.ok) return null;
     const contentType = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (!contentType.startsWith('image/')) return null;
+    if (!ALLOWED_IMAGE_MIMES.has(contentType)) return null;
 
-    const buffer = Buffer.from(await resp.arrayBuffer());
-    if (buffer.length === 0 || buffer.length > REMOTE_IMG_LIMIT_BYTES) return null;
-    if (Object.values(EXT_TO_MIME).includes(contentType) && !isValidImageBuffer(buffer, contentType)) {
-      return null;
-    }
+    const buffer = await readResponseWithLimit(resp, REMOTE_IMG_LIMIT_BYTES, controller);
+    if (!buffer || !isValidImageBuffer(buffer, contentType)) return null;
     return `data:${contentType};base64,${buffer.toString('base64')}`;
   } catch {
     return null;

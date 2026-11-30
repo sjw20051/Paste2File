@@ -71,7 +71,7 @@ async function run() {
     assert.strictEqual(pTsvBlocks.find((b) => b.type === 'table').headers[0], '姓名');
   });
 
-  await test('代码围栏带附加参数时桌面端与 PWA 均正常解析且不死循环', () => {
+  await test('代码围栏带附加参数且行首三反引号行内代码不被误判为代码块', () => {
     const { input, expectedLang, expectedBody } = golden.codeFenceInfoCase;
     const desktopHtml = renderMarkdownBlocks(input);
     assert(desktopHtml.includes(`<div class="code-lang">${expectedLang}</div>`));
@@ -82,6 +82,20 @@ async function run() {
     assert.strictEqual(pwaBlocks[0].type, 'code');
     assert.strictEqual(pwaBlocks[0].lang, expectedLang);
     assert.strictEqual(pwaBlocks[0].text, expectedBody);
+
+    const inlineTriple = '```foo``` 是行内代码\n下一段正常正文';
+    const inlineDesktop = renderMarkdownBlocks(inlineTriple);
+    assert(!inlineDesktop.includes('class="code-wrap"'));
+    assert(inlineDesktop.includes('是行内代码'));
+    assert(inlineDesktop.includes('下一段正常正文'));
+
+    const inlinePwa = pwaParser.parseMarkdownToBlocks(inlineTriple);
+    assert.strictEqual(inlinePwa.some((b) => b.type === 'code'), false);
+    assert(inlinePwa.some((b) => b.type === 'paragraph' && b.lines.join('\n').includes('下一段正常正文')));
+
+    const dialogueWithInline = '我：```foo``` 是行内代码\n\n助手：收到，继续说明。';
+    assert.strictEqual(detectDialogueTurns(dialogueWithInline).length, 2);
+    assert.strictEqual(pwaParser.detectDialogueTurns(dialogueWithInline).length, 2);
   });
 
   await test('智能文件名规避 Windows 保留名与空白文本', () => {
@@ -150,8 +164,16 @@ async function run() {
     assert.strictEqual(isPrivateIp('169.254.169.254'), true);
     assert.strictEqual(isPrivateIp('192.168.1.10'), true);
     assert.strictEqual(isPrivateIp('::1'), true);
+    assert.strictEqual(isPrivateIp('0:0:0:0:0:0:0:1'), true);
+    assert.strictEqual(isPrivateIp('0000::1'), true);
     assert.strictEqual(isPrivateIp('::ffff:127.0.0.1'), true);
+    assert.strictEqual(isPrivateIp('::ffff:7f00:1'), true);
+    assert.strictEqual(isPrivateIp('64:ff9b::127.0.0.1'), true);
+    assert.strictEqual(isPrivateIp('fc00::1'), true);
+    assert.strictEqual(isPrivateIp('fe80::1'), true);
+    assert.strictEqual(isPrivateIp('2001:db8::1'), true);
     assert.strictEqual(isPrivateIp('8.8.8.8'), false);
+    assert.strictEqual(isPrivateIp('2606:4700:4700::1111'), false);
     assert.strictEqual(isValidImageBuffer(Buffer.from('plain text'), 'image/png'), false);
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paste2file-img-'));
@@ -183,13 +205,17 @@ async function run() {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paste2file-ipc-'));
     try {
       const outputDir = path.join(tmpRoot, 'generated');
-      fs.mkdirSync(outputDir, { recursive: true });
+      const tmpSubDir = path.join(outputDir, '.tmp');
+      fs.mkdirSync(tmpSubDir, { recursive: true });
       const insideFile = path.join(outputDir, 'ok.pdf');
+      const tmpRenderFile = path.join(tmpSubDir, 'render.html');
       const outsideFile = path.join(tmpRoot, 'secret.txt');
       fs.writeFileSync(insideFile, 'ok');
+      fs.writeFileSync(tmpRenderFile, '<html></html>');
       fs.writeFileSync(outsideFile, 'secret');
 
       assert.strictEqual(isAllowedOutputFile(insideFile, outputDir), true);
+      assert.strictEqual(isAllowedOutputFile(tmpRenderFile, outputDir), false);
       assert.strictEqual(isAllowedOutputFile(outsideFile, outputDir), false);
       assert.strictEqual(isAllowedOutputFile(path.join(outputDir, '..', 'secret.txt'), outputDir), false);
       assert.strictEqual(isAllowedOutputFile(outputDir, outputDir), false);

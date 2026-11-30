@@ -1,6 +1,5 @@
 const fs = require('fs');
 const path = require('path');
-const { ipcMain, shell, systemPreferences } = require('electron');
 const { getPasteKeyLabel } = require('./config');
 const {
   copyFileToClipboard,
@@ -16,14 +15,13 @@ function isAllowedOutputFile(filePath, outputDir) {
   try {
     const realRoot = fs.realpathSync(outputDir);
     const realFile = fs.realpathSync(filePath);
-    const rel = path.relative(realRoot, realFile);
-    return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel) && fs.statSync(realFile).isFile());
+    return path.dirname(realFile) === realRoot && fs.statSync(realFile).isFile();
   } catch {
     return false;
   }
 }
 
-function registerConversionHandlers(converter) {
+function registerConversionHandlers(ipcMain, converter) {
   ipcMain.handle('convert-clipboard', (_, options = {}) => {
     return converter.convertClipboard({
       fromHotkey: false,
@@ -48,7 +46,7 @@ function registerConversionHandlers(converter) {
   });
 }
 
-function registerFileHandlers(store, getAppState, onStateChange) {
+function registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange) {
   ipcMain.handle('copy-history-file', async (_, filePath) => {
     if (!isAllowedOutputFile(filePath, store.outputDir)) {
       return { ok: false, message: '该文件不在输出目录内，或已被清理移动。' };
@@ -87,7 +85,7 @@ function registerFileHandlers(store, getAppState, onStateChange) {
   });
 }
 
-function registerAccessibilityHandlers(onStateChange) {
+function registerAccessibilityHandlers(ipcMain, systemPreferences, onStateChange) {
   ipcMain.handle('check-accessibility', async () => {
     const trusted = isMac ? await checkMacAccessibility() : true;
     await onStateChange();
@@ -115,6 +113,8 @@ function registerIpcHandlers({
   onSettingsChanged,
   onStateChange
 }) {
+  const { ipcMain, shell, systemPreferences } = require('electron');
+
   ipcMain.handle('get-state', () => getAppState());
 
   ipcMain.handle('update-settings', async (_, patch) => {
@@ -125,9 +125,9 @@ function registerIpcHandlers({
     return getAppState();
   });
 
-  registerConversionHandlers(converter);
-  registerFileHandlers(store, getAppState, onStateChange);
-  registerAccessibilityHandlers(onStateChange);
+  registerConversionHandlers(ipcMain, converter);
+  registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange);
+  registerAccessibilityHandlers(ipcMain, systemPreferences, onStateChange);
 }
 
 module.exports = {

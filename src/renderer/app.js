@@ -55,6 +55,7 @@ function refreshAttachments() {
 function resetPlayground(text = '') {
   capturedHtml = '';
   capturedImages = [];
+  justPastedRich = false;
   els.playgroundInput.value = text;
   refreshAttachments();
   updateCounter();
@@ -133,11 +134,12 @@ function handlePlaygroundPaste(event) {
   if (!data) return;
 
   const html = data.getData('text/html');
+  const plain = data.getData('text/plain');
   if (html && (/<table[\s>]/i.test(html) || /<img[\s>]/i.test(html))) {
     capturedHtml = html;
-    justPastedRich = true;
+    justPastedRich = Boolean(plain);
     refreshAttachments();
-  } else if (data.getData('text/plain')) {
+  } else if (plain) {
     capturedHtml = '';
     justPastedRich = false;
     refreshAttachments();
@@ -219,6 +221,7 @@ function bindEvents() {
 
   els.btnClearRich.addEventListener('click', () => {
     capturedHtml = '';
+    justPastedRich = false;
     refreshAttachments();
     showToast('success', '已移除富文本，将按纯文本方式排版。');
   });

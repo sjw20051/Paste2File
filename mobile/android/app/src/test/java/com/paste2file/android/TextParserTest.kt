@@ -80,6 +80,16 @@ class TextParserTest {
     }
 
     @Test
+    fun parseMarkdownToBlocks_doesNotSwallowInlineTripleBacktickLine() {
+        val md = "```foo``` 是行内代码\n下一段正常正文"
+        val blocks = TextParser.parseMarkdownToBlocks(md)
+        assertTrue(blocks.none { it is ContentBlock.Code })
+        val joined = blocks.filterIsInstance<ContentBlock.Paragraph>().flatMap { it.lines }.joinToString("\n")
+        assertTrue(joined.contains("是行内代码"))
+        assertTrue(joined.contains("下一段正常正文"))
+    }
+
+    @Test
     fun stripHtmlToPlainText_decodesEntitiesAfterStrippingTags() {
         val plain = TextParser.stripHtmlToPlainText("<p>Hello <b>List&lt;Int&gt;</b> &amp;lt;</p>")
         assertEquals("Hello List<Int> &lt;", plain)

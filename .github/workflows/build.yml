@@ -23,6 +23,8 @@ jobs:
       - run: npm ci
       - run: npm run build:mac-helper
       - run: npm test
+      - run: npx electron tests/electron-e2e-test.js
+      - run: npx electron tests/pwa-e2e-test.js
       - run: npm run build:mac
       - uses: actions/upload-artifact@v4
         with:
@@ -68,6 +70,8 @@ jobs:
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          elif [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not configured; release APK falls back to ephemeral debug signing and cannot upgrade in-place across versions."
           fi
       - name: Run Android unit tests
         working-directory: mobile/android

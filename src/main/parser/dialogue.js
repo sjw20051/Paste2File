@@ -13,6 +13,8 @@ const QA_PREFIX_RE = new RegExp(`^(${ALL_QA_LABELS.join('|')})\\s*[：:]\\s*(.*)
 const IM_TIME_SUFFIX_RE =
   /^([^\s：:]{1,20}(?:\s[^\s：:]{1,12})?)\s+((?:\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?\s+)?\d{1,2}:\d{2}(?::\d{2})?)$/;
 const IM_TIME_PREFIX_RE = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*([^：:]{1,20})[：:]?\s*(.*)$/;
+const FENCE_OPEN_RE = /^`{3,}([^\s`]*)[^`]*$/;
+const FENCE_CLOSE_RE = /^`{3,}\s*$/;
 
 function matchSpeakerHeader(trimmedLine) {
   const suffixMatch = trimmedLine.match(IM_TIME_SUFFIX_RE);
@@ -52,7 +54,8 @@ function detectDialogueTurns(normalizedText) {
 
   for (const line of lines) {
     const trimmed = line.trim();
-    if (/^```/.test(trimmed)) {
+    const isFenceEdge = insideFence ? FENCE_CLOSE_RE.test(trimmed) : FENCE_OPEN_RE.test(trimmed);
+    if (isFenceEdge) {
       insideFence = !insideFence;
       if (activeTurn) activeTurn.lines.push(line);
       continue;

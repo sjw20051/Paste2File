@@ -46,6 +46,8 @@ object TextParser {
         "^(我|用户|提问者?|问|回答|答|对方|助手|AI|Assistant|User|You|Human|ChatGPT|GPT|Claude|Gemini|DeepSeek|Kimi|Qwen|通义千问|豆包|文心一言|元宝|Q|A)\\s*[：:]\\s*(.*)$",
         RegexOption.IGNORE_CASE
     )
+    private val FENCE_OPEN_RE = Regex("^`{3,}([^\\s`]*)[^`]*$")
+    private val FENCE_CLOSE_RE = Regex("^`{3,}\\s*$")
 
     fun formatDateTime(date: Date = Date()): Pair<String, String> {
         val full = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(date)
@@ -121,7 +123,8 @@ object TextParser {
 
         for (line in lines) {
             val trimmed = line.trim()
-            if (trimmed.startsWith("```")) {
+            val isFenceEdge = if (inCodeFence) FENCE_CLOSE_RE.matches(trimmed) else FENCE_OPEN_RE.matches(trimmed)
+            if (isFenceEdge) {
                 inCodeFence = !inCodeFence
                 current?.third?.add(line)
                 continue
@@ -222,12 +225,12 @@ object TextParser {
                 continue
             }
 
-            val fence = Regex("^```([^\\s`]*)").find(trimmed)
+            val fence = FENCE_OPEN_RE.matchEntire(trimmed)
             if (fence != null) {
                 val lang = fence.groupValues[1]
                 val codeLines = mutableListOf<String>()
                 i++
-                while (i < lines.size && !lines[i].trim().startsWith("```")) {
+                while (i < lines.size && !FENCE_CLOSE_RE.matches(lines[i].trim())) {
                     codeLines.add(lines[i])
                     i++
                 }
@@ -312,7 +315,7 @@ object TextParser {
                 val curTrim = cur.trim()
                 if (
                     curTrim.isEmpty() ||
-                    curTrim.startsWith("```") ||
+                    FENCE_OPEN_RE.matches(curTrim) ||
                     Regex("^(?:---+|\\*\\*\\*+|___+)$").matches(curTrim) ||
                     Regex("^#{1,4}\\s+").containsMatchIn(curTrim) ||
                     curTrim.startsWith(">") ||

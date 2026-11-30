@@ -79,9 +79,11 @@ app.whenReady().then(async () => {
     }
 
     console.log('Electron E2E test PASSED!');
+    fs.rmSync(outDir, { recursive: true, force: true });
     app.exit(0);
   } catch (err) {
     console.error('Electron E2E test FAILED:', err);
+    fs.rmSync(outDir, { recursive: true, force: true });
     app.exit(1);
   }
 });

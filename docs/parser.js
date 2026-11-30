@@ -7,6 +7,8 @@
 
   const USER_SPEAKER_RE = /^(?:我|用户|提问者?|问|user|you|me|human|q)$/i;
   const KNOWN_AI_SPEAKER_RE = /^(?:ai|assistant|chatgpt|gpt|claude|gemini|deepseek|kimi|qwen|通义千问|豆包|文心一言|元宝|bot|助手|回答|答|a)$/i;
+  const FENCE_OPEN_RE = /^`{3,}([^\s`]*)[^`]*$/;
+  const FENCE_CLOSE_RE = /^`{3,}\s*$/;
 
   function pad2(n) {
     return String(n).padStart(2, '0');
@@ -114,7 +116,8 @@
 
     for (const line of lines) {
       const trimmed = line.trim();
-      if (/^```/.test(trimmed)) {
+      const isFenceEdge = inCodeFence ? FENCE_CLOSE_RE.test(trimmed) : FENCE_OPEN_RE.test(trimmed);
+      if (isFenceEdge) {
         inCodeFence = !inCodeFence;
         if (current) current.lines.push(line);
         continue;
@@ -209,12 +212,12 @@
         continue;
       }
 
-      const fenceMatch = trimmed.match(/^```([^\s`]*)/);
+      const fenceMatch = trimmed.match(FENCE_OPEN_RE);
       if (fenceMatch) {
         const lang = fenceMatch[1] || '';
         const codeLines = [];
         i += 1;
-        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        while (i < lines.length && !FENCE_CLOSE_RE.test(lines[i].trim())) {
           codeLines.push(lines[i]);
           i += 1;
         }
@@ -301,7 +304,7 @@
         const curTrim = cur.trim();
         if (
           !curTrim ||
-          /^```/.test(curTrim) ||
+          FENCE_OPEN_RE.test(curTrim) ||
           /^(?:---+|\*\*\*+|___+)$/.test(curTrim) ||
           /^#{1,4}\s+/.test(curTrim) ||
           curTrim.startsWith('>') ||

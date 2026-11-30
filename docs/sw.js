@@ -1,4 +1,5 @@
-const CACHE_NAME = 'paste2file-pwa-v1.2.2';
+const CACHE_NAME = 'paste2file-pwa-v1.2.3';
+const NETWORK_TIMEOUT_MS = 2500;
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -31,14 +32,22 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+function fetchWithTimeout(request, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
-  // Network-First so installed PWAs pick up new releases promptly while keeping full offline fallback
+  const isNavigate = event.request.mode === 'navigate';
+
+  // Network-First with short timeout so slow mobile networks fall back to cache promptly
   event.respondWith(
-    fetch(event.request)
+    fetchWithTimeout(event.request, NETWORK_TIMEOUT_MS)
       .then((resp) => {
         if (resp && resp.status === 200 && resp.type === 'basic') {
           const copy = resp.clone();
@@ -47,7 +56,10 @@ self.addEventListener('fetch', (event) => {
         return resp;
       })
       .catch(() =>
-        caches.match(event.request).then((cached) => cached || caches.match('./index.html'))
+        caches.match(event.request).then((cached) => {
+          if (cached) return cached;
+          return isNavigate ? caches.match('./index.html') : Response.error();
+        })
       )
   );
 });

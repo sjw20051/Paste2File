@@ -187,6 +187,11 @@ function bootstrapApp() {
   runtime.trayController.init();
   bindGlobalShortcut();
 
+  // 升级后幂等刷新一次开机启动参数（确保旧版已开启自启的 Windows 用户自动补齐 --hidden）
+  if (runtime.store.getSettings().openAtLogin) {
+    applyLoginItem(true);
+  }
+
   if (isLaunchedHidden()) {
     if (isMac && app.dock) app.dock.hide();
   } else {

@@ -1,5 +1,8 @@
 const { escapeHtml } = require('./filename');
 
+// 遵循 CommonMark §4.5：反引号代码围栏的信息串不能再包含反引号，避免把行首行内代码误判为代码块
+const FENCE_OPEN_RE = /^`{3,}([^\s`]*)[^`]*$/;
+const FENCE_CLOSE_RE = /^`{3,}\s*$/;
 const HR_RE = /^(?:---+|\*\*\*+|___+)$/;
 const HEADING_RE = /^(#{1,4})\s+(.+)$/;
 const UNORDERED_ITEM_RE = /^[-*•]\s+/;
@@ -81,7 +84,7 @@ function isBlockStart(lines, idx) {
   const trimmed = lines[idx].trim();
   return (
     !trimmed ||
-    trimmed.startsWith('```') ||
+    FENCE_OPEN_RE.test(trimmed) ||
     HR_RE.test(trimmed) ||
     HEADING_RE.test(trimmed) ||
     trimmed.startsWith('>') ||
@@ -95,7 +98,7 @@ function isBlockStart(lines, idx) {
 function readCodeFence(lines, start, lang) {
   const codeLines = [];
   let next = start + 1;
-  while (next < lines.length && !lines[next].trim().startsWith('```')) {
+  while (next < lines.length && !FENCE_CLOSE_RE.test(lines[next].trim())) {
     codeLines.push(lines[next]);
     next += 1;
   }
@@ -168,7 +171,7 @@ function readParagraph(lines, start) {
 function parseNextBlock(lines, idx) {
   const trimmed = lines[idx].trim();
 
-  const fenceMatch = trimmed.match(/^```([^\s`]*)/);
+  const fenceMatch = trimmed.match(FENCE_OPEN_RE);
   if (fenceMatch) return readCodeFence(lines, idx, fenceMatch[1]);
   if (startsPipeTable(lines, idx)) return readPipeTable(lines, idx);
   if (startsTsvTable(lines, idx)) return readTsvTable(lines, idx);
