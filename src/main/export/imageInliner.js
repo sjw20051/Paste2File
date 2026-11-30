@@ -1,3 +1,10 @@
+/**
+ * 模块名称：外部图片安全离线内联器（含 SSRF 与文件魔数校验）
+ * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
+ * 功能说明：将富文本中的本地或远程图片安全转为 Base64 Data URI 离线嵌入，拦截内网 IPv4/IPv6 地址、
+ *           限制单图体积与重定向跳数，并校验图片二进制头防止伪造文件读取。
+ */
+
 const dns = require('dns');
 const fs = require('fs');
 const net = require('net');

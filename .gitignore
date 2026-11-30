@@ -1,5 +1,6 @@
 node_modules/
 dist/
+copyright_materials/
 native/bin/
 tests/tmp-e2e/
 tests/tmp-pwa/

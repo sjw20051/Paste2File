@@ -1,21 +1,16 @@
 {
-  "name": "paste2file",
-  "productName": "Paste2File",
-  "version": "1.2.2",
-  "description": "长文智能转档软件：一键将剪贴板长文本、富文本表格与图片转为 PDF 或 TXT 文件并写入剪贴板",
-  "author": "sjw20051",
-  "license": "GPL-3.0-only",
-  "homepage": "https://github.com/sjw20051/Paste2File",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/sjw20051/Paste2File.git"
-  },
+  "name": "miaotie-doc-converter",
+  "productName": "秒贴长文智能转档软件",
+  "version": "1.0.0",
+  "description": "秒贴长文智能转档软件（简称：秒贴）：将剪贴板及本地长文本、富文本表格与图片智能识别排版并一键转为 PDF、HTML 或 TXT 文件",
+  "author": "个人独立开发",
   "main": "src/main/index.js",
   "scripts": {
     "start": "electron .",
     "check": "node scripts/check-code.js",
     "build:mac-helper": "node scripts/build-mac-helper.js",
     "generate:icons": "node scripts/generate-icons.js",
+    "export:copyright": "node scripts/export-copyright-materials.js",
     "test": "npm run check && node tests/run-tests.js",
     "build:mac": "npm run build:mac-helper && npm run generate:icons && electron-builder --mac --publish never",
     "build:mac:local": "npm run build:mac-helper && npm run generate:icons && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --dir --publish never",
@@ -27,8 +22,8 @@
     "electron-builder": "^26.0.12"
   },
   "build": {
-    "appId": "com.paste2file.desktop",
-    "productName": "Paste2File",
+    "appId": "com.miaotie.desktop",
+    "productName": "秒贴长文智能转档软件",
     "directories": {
       "output": "dist",
       "buildResources": "assets"
@@ -41,7 +36,7 @@
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "assets/icon.icns",
-      "artifactName": "Paste2File-${version}-mac-${arch}.${ext}",
+      "artifactName": "MiaoTie-${version}-mac-${arch}.${ext}",
       "extraResources": [
         {
           "from": "native/bin",
@@ -62,7 +57,7 @@
       ],
       "hardenedRuntime": false,
       "extendInfo": {
-        "CFBundleDisplayName": "长文智能转档软件",
+        "CFBundleDisplayName": "秒贴长文智能转档软件",
         "LSUIElement": true
       }
     },
@@ -93,10 +88,10 @@
       ]
     },
     "portable": {
-      "artifactName": "Paste2File-${version}-win-portable-${arch}.${ext}"
+      "artifactName": "MiaoTie-${version}-win-portable-${arch}.${ext}"
     },
     "nsis": {
-      "artifactName": "Paste2File-${version}-win-setup-${arch}.${ext}",
+      "artifactName": "MiaoTie-${version}-win-setup-${arch}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

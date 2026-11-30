@@ -1,15 +1,31 @@
+/**
+ * 模块名称：系统托盘 / 顶部状态栏菜单控制模块
+ * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
+ * 功能说明：在系统菜单栏/托盘区提供后台常驻入口，支持一键转档、五大输出格式切换、
+ *           排版主题切换、隐私脱敏与剪贴板守卫开关、最近记录重复制与主窗口呼出。
+ */
+
 const fs = require('fs');
 const path = require('path');
 const { Tray, Menu, nativeImage, shell } = require('electron');
-const { APP_NAME, SHORTCUT_PRESETS, getPasteKeyLabel } = require('./config');
+const {
+  APP_NAME,
+  APP_SHORT_NAME,
+  THEME_PRESETS,
+  SHORTCUT_PRESETS,
+  getPasteKeyLabel
+} = require('./config');
 const { formatBytes } = require('./converter');
 const { copyFileToClipboard } = require('./platform/bridge');
 
 const isMac = process.platform === 'darwin';
 
 const FORMAT_MENU_ITEMS = [
-  { value: 'pdf', label: 'PDF 文档（保留表格与图片排版）' },
-  { value: 'txt', label: 'TXT 纯文本（体积最小，方便复制）' }
+  { value: 'pdf', label: 'PDF 文档（矢量排版、表格与公式）' },
+  { value: 'docx', label: 'Word (.docx)（原生可编辑文档）' },
+  { value: 'html', label: 'HTML 离线页（单文件流式阅读）' },
+  { value: 'md', label: 'Markdown (.md)（富文本反向清洗）' },
+  { value: 'txt', label: 'TXT 纯文本（体积最小，防乱码）' }
 ];
 
 const PDF_STYLE_MENU_ITEMS = [
@@ -69,11 +85,21 @@ function buildRecentSubmenu(recentItems, converter, onToast) {
   }));
 }
 
-function createTrayController({ store, converter, onShowWindow, onQuit, onStateChange, onToast }) {
+function createTrayController({
+  store,
+  converter,
+  onShowWindow,
+  onQuit,
+  onSettingsChanged,
+  onStateChange,
+  onToast
+}) {
   let tray = null;
 
   async function applySetting(patch) {
-    store.updateSettings(patch);
+    const prev = store.getSettings();
+    const next = store.updateSettings(patch);
+    if (typeof onSettingsChanged === 'function') onSettingsChanged(prev, next);
     await onStateChange();
   }
 
@@ -82,6 +108,7 @@ function createTrayController({ store, converter, onShowWindow, onQuit, onStateC
     const settings = store.getSettings();
     const shortcutLabel = resolveShortcutLabel(settings.shortcut);
     const recentItems = store.getHistory().slice(0, 5);
+    const themeMenuItems = THEME_PRESETS.map((t) => ({ value: t.id, label: `${t.name}` }));
 
     const menu = Menu.buildFromTemplate([
       {
@@ -94,24 +121,35 @@ function createTrayController({ store, converter, onShowWindow, onQuit, onStateC
         submenu: buildRadioSubmenu(FORMAT_MENU_ITEMS, settings.format, (format) => applySetting({ format }))
       },
       {
-        label: 'PDF 排版样式',
+        label: 'PDF 页面版式',
         submenu: buildRadioSubmenu(PDF_STYLE_MENU_ITEMS, settings.pdfStyle, (pdfStyle) => applySetting({ pdfStyle }))
       },
       {
-        label: '智能保留富文本表格与图片',
+        label: '文档视觉主题',
+        submenu: buildRadioSubmenu(themeMenuItems, settings.theme, (theme) => applySetting({ theme }))
+      },
+      { type: 'separator' },
+      {
+        label: '开启隐私敏感信息脱敏',
         type: 'checkbox',
-        checked: settings.preserveRichFormat,
-        click: (menuItem) => applySetting({ preserveRichFormat: menuItem.checked })
+        checked: Boolean(settings.redactEnabled),
+        click: (menuItem) => applySetting({ redactEnabled: menuItem.checked })
       },
       {
-        label: '按快捷键后自动粘贴到当前窗口',
+        label: '开启剪贴板长文智能守卫',
         type: 'checkbox',
-        checked: settings.autoPaste,
+        checked: Boolean(settings.clipboardGuardEnabled),
+        click: (menuItem) => applySetting({ clipboardGuardEnabled: menuItem.checked })
+      },
+      {
+        label: '按快捷键后自动粘贴',
+        type: 'checkbox',
+        checked: Boolean(settings.autoPaste),
         click: (menuItem) => applySetting({ autoPaste: menuItem.checked })
       },
       { type: 'separator' },
       { label: '最近转换记录', submenu: buildRecentSubmenu(recentItems, converter, onToast) },
-      { label: '打开主界面与设置...', click: () => onShowWindow() },
+      { label: '打开秒贴工作台...', click: () => onShowWindow() },
       { label: '打开文件保存目录', click: () => shell.openPath(store.outputDir) },
       { type: 'separator' },
       { label: `退出${APP_NAME}`, click: () => onQuit() }
@@ -125,7 +163,7 @@ function createTrayController({ store, converter, onShowWindow, onQuit, onStateC
     const icon = loadTrayIcon();
     tray = new Tray(icon);
     if (isMac && icon.isEmpty()) {
-      tray.setTitle('转档');
+      tray.setTitle(APP_SHORT_NAME);
     }
     refresh();
 

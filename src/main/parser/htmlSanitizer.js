@@ -1,3 +1,10 @@
+/**
+ * 模块名称：富文本 HTML 白名单安全净化与结构保留器
+ * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
+ * 功能说明：识别剪贴板或网页文档中的表格、合并单元格及图文结构，清除脚本、事件回调与冗余样式，
+ *           保留安全的语义标签与单元格对齐属性。
+ */
+
 const { escapeHtml } = require('./filename');
 const { detectDialogueTurns } = require('./dialogue');
 

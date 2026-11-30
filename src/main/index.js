@@ -1,12 +1,34 @@
+/**
+ * 模块名称：桌面应用程序主进程入口与生命周期管理模块
+ * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
+ * 功能说明：负责单实例互斥锁定、macOS 原生毛玻璃侧栏主窗口创建、深浅色外观同步、
+ *           全局快捷键注册、剪贴板长文守卫调度、系统托盘初始化与开机自启管理。
+ */
+
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, globalShortcut } = require('electron');
+const { app, BrowserWindow, globalShortcut, nativeTheme } = require('electron');
 
-const { APP_DISPLAY_TITLE, SHORTCUT_PRESETS } = require('./config');
+const {
+  APP_NAME,
+  APP_SHORT_NAME,
+  APP_VERSION,
+  APP_DISPLAY_TITLE,
+  APP_DEVELOPER_MODE,
+  FORMAT_OPTIONS,
+  APPEARANCE_OPTIONS,
+  THEME_PRESETS,
+  FONT_SCALE_OPTIONS,
+  LINE_HEIGHT_OPTIONS,
+  FILENAME_PATTERNS,
+  SHORTCUT_PRESETS
+} = require('./config');
 const { AppStore } = require('./store');
-const { createConversionService } = require('./converter');
+const { createConversionService, readClipboardContent } = require('./converter');
+const { createClipboardWatcher } = require('./clipboardWatcher');
 const { createTrayController, resolveShortcutLabel } = require('./tray');
 const { registerIpcHandlers } = require('./ipc');
+const { collectDiagnostics } = require('./diagnostics');
 const { cleanupOldFiles } = require('./export/fileExporter');
 const { checkMacAccessibility } = require('./platform/bridge');
 
@@ -15,6 +37,7 @@ const isMac = process.platform === 'darwin';
 const runtime = {
   store: null,
   converter: null,
+  watcher: null,
   trayController: null,
   mainWindow: null,
   isQuitting: false,
@@ -28,22 +51,58 @@ function pushToast(type, message) {
   }
 }
 
+function applyAppearance(appearance) {
+  const mode = appearance === 'light' || appearance === 'dark' ? appearance : 'system';
+  nativeTheme.themeSource = mode;
+}
+
+function getEffectiveColorScheme() {
+  return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+}
+
 async function getAppState() {
   const settings = runtime.store.getSettings();
   const accessibilityTrusted = isMac ? await checkMacAccessibility() : true;
   return {
+    appName: APP_NAME,
+    appShortName: APP_SHORT_NAME,
+    appVersion: APP_VERSION,
     appTitle: APP_DISPLAY_TITLE,
+    developerMode: APP_DEVELOPER_MODE,
     platform: process.platform,
     isMac,
+    effectiveColorScheme: getEffectiveColorScheme(),
     settings,
+    formats: FORMAT_OPTIONS,
+    appearances: APPEARANCE_OPTIONS,
+    themes: THEME_PRESETS,
+    fontScales: FONT_SCALE_OPTIONS,
+    lineHeights: LINE_HEIGHT_OPTIONS,
+    filenamePatterns: FILENAME_PATTERNS,
+    templates: runtime.store.getTemplates(),
     shortcuts: SHORTCUT_PRESETS,
     registeredShortcut: runtime.registeredShortcut,
     shortcutError: runtime.shortcutError,
     shortcutLabel: resolveShortcutLabel(settings.shortcut),
     accessibilityTrusted,
     outputDir: runtime.store.outputDir,
-    history: runtime.store.getHistory()
+    history: runtime.store.getHistory(),
+    stats: runtime.store.getStats()
   };
+}
+
+async function getDiagnosticsReport() {
+  const settings = runtime.store.getSettings();
+  const accessibilityTrusted = isMac ? await checkMacAccessibility() : true;
+  return collectDiagnostics({
+    outputDir: runtime.store.outputDir,
+    registeredShortcut: runtime.registeredShortcut,
+    shortcutLabel: resolveShortcutLabel(settings.shortcut),
+    shortcutError: runtime.shortcutError,
+    accessibilityTrusted,
+    clipboardGuardEnabled: Boolean(settings.clipboardGuardEnabled),
+    stats: runtime.store.getStats()
+  });
 }
 
 async function syncUiState() {
@@ -66,7 +125,7 @@ function bindGlobalShortcut() {
     if (ok) {
       runtime.registeredShortcut = shortcut;
     } else {
-      runtime.shortcutError = `快捷键 ${resolveShortcutLabel(shortcut)} 已被其他程序占用，请在设置中更换。`;
+      runtime.shortcutError = `快捷键 ${resolveShortcutLabel(shortcut)} 已被其他程序占用，请在系统设置中更换。`;
     }
   } catch (err) {
     runtime.shortcutError = `快捷键注册失败：${err.message}`;
@@ -98,15 +157,24 @@ function applyLoginItem(openAtLogin) {
   }
 }
 
+function handleSettingsChange(prev, next) {
+  if (prev.shortcut !== next.shortcut) bindGlobalShortcut();
+  if (prev.openAtLogin !== next.openAtLogin) applyLoginItem(next.openAtLogin);
+  if (prev.appearance !== next.appearance) applyAppearance(next.appearance);
+  if (prev.clipboardGuardEnabled !== next.clipboardGuardEnabled && runtime.watcher) {
+    runtime.watcher.syncWithSettings();
+  }
+}
+
 function createMainWindow() {
   const iconPath = path.join(__dirname, '..', '..', 'assets', 'icon.png');
-  const win = new BrowserWindow({
-    width: 820,
-    height: 720,
-    minWidth: 700,
-    minHeight: 580,
+  const winOptions = {
+    width: 1140,
+    height: 780,
+    minWidth: 940,
+    minHeight: 650,
     title: APP_DISPLAY_TITLE,
-    backgroundColor: '#f5f7fa',
+    backgroundColor: isMac ? '#00000000' : (nativeTheme.shouldUseDarkColors ? '#161618' : '#f5f5f7'),
     show: false,
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
@@ -115,7 +183,16 @@ function createMainWindow() {
       nodeIntegration: false,
       sandbox: true
     }
-  });
+  };
+
+  if (isMac) {
+    winOptions.titleBarStyle = 'hiddenInset';
+    winOptions.trafficLightPosition = { x: 16, y: 16 };
+    winOptions.vibrancy = 'sidebar';
+    winOptions.visualEffectState = 'followWindow';
+  }
+
+  const win = new BrowserWindow(winOptions);
   runtime.mainWindow = win;
 
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
@@ -151,24 +228,41 @@ function showMainWindow() {
 
 function quitApp() {
   runtime.isQuitting = true;
+  if (runtime.watcher) runtime.watcher.stop();
   app.quit();
 }
 
 function bootstrapApp() {
   runtime.store = new AppStore(app.getPath('userData'));
+  applyAppearance(runtime.store.getSettings().appearance);
   cleanupOldFiles(runtime.store.outputDir, runtime.store.getSettings().cleanupDays);
 
   runtime.converter = createConversionService({
     store: runtime.store,
     onToast: pushToast,
-    onStateChange: syncUiState
+    onStateChange: syncUiState,
+    onBeforeClipboardWrite: () => {
+      if (runtime.watcher) runtime.watcher.suppressNext(3500);
+    }
   });
+
+  runtime.watcher = createClipboardWatcher({
+    readClipboard: readClipboardContent,
+    getSettings: () => runtime.store.getSettings(),
+    getShortcutLabel: resolveShortcutLabel,
+    onLongTextDetected: (event) => {
+      runtime.converter.notify('秒贴长文守卫', event.message);
+      pushToast('success', event.message);
+    }
+  });
+  runtime.watcher.syncWithSettings();
 
   runtime.trayController = createTrayController({
     store: runtime.store,
     converter: runtime.converter,
     onShowWindow: showMainWindow,
     onQuit: quitApp,
+    onSettingsChanged: handleSettingsChange,
     onStateChange: syncUiState,
     onToast: pushToast
   });
@@ -177,17 +271,22 @@ function bootstrapApp() {
     store: runtime.store,
     converter: runtime.converter,
     getAppState,
-    onSettingsChanged: (prev, next) => {
-      if (prev.shortcut !== next.shortcut) bindGlobalShortcut();
-      if (prev.openAtLogin !== next.openAtLogin) applyLoginItem(next.openAtLogin);
-    },
-    onStateChange: syncUiState
+    getDiagnostics: getDiagnosticsReport,
+    getMainWindow: () => runtime.mainWindow,
+    onSettingsChanged: handleSettingsChange,
+    onStateChange: syncUiState,
+    onBeforeClipboardWrite: () => {
+      if (runtime.watcher) runtime.watcher.suppressNext(3500);
+    }
+  });
+
+  nativeTheme.on('updated', () => {
+    syncUiState();
   });
 
   runtime.trayController.init();
   bindGlobalShortcut();
 
-  // 升级后幂等刷新一次开机启动参数（确保旧版已开启自启的 Windows 用户自动补齐 --hidden）
   if (runtime.store.getSettings().openAtLogin) {
     applyLoginItem(true);
   }
@@ -208,10 +307,11 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('before-quit', () => {
     runtime.isQuitting = true;
+    if (runtime.watcher) runtime.watcher.stop();
     globalShortcut.unregisterAll();
   });
 
   app.on('window-all-closed', () => {
-    // 关闭设置窗口后保持常驻系统托盘
+    // 关闭主窗口后继续常驻系统托盘，保持全局热键实时响应
   });
 }

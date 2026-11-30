@@ -1,6 +1,18 @@
+/**
+ * 模块名称：核心剪贴板捕获、单次转换与批量/合订本转档调度服务
+ * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
+ * 功能说明：协调剪贴板多模态读取、输入校验、五大格式导出引擎、合订本合并导出、
+ *           历史记录入库、过期文件清理及原生剪贴板回写/自动粘贴。
+ */
+
 const { clipboard, Notification, shell } = require('electron');
 const { getPasteKeyLabel } = require('./config');
-const { exportContent, cleanupOldFiles } = require('./export/fileExporter');
+const {
+  exportContent,
+  exportBatchFiles,
+  exportMergedBatch,
+  cleanupOldFiles
+} = require('./export/fileExporter');
 const { stripHtmlTags } = require('./parser/htmlSanitizer');
 const { copyFileToClipboard, copyFileAndPaste } = require('./platform/bridge');
 
@@ -17,7 +29,7 @@ function readClipboardContent() {
   try {
     const img = clipboard.readImage();
     if (img && !img.isEmpty()) {
-      images.push(img.toDataURL());
+      images.push({ src: img.toDataURL(), caption: '剪贴板截图' });
     }
   } catch (err) {
     console.warn('[clipboard] 跳过无法解析的剪贴板图片:', err.message);
@@ -38,15 +50,15 @@ function validateInput(input, settings, source) {
   if (!input.hasText && !input.hasImages) {
     const message = source === 'hotkey'
       ? '剪贴板里没有检测到文字、表格或图片，请先复制内容再按快捷键。'
-      : '内容为空，请先输入或粘贴文字、表格或图片。';
+      : '内容为空，请先输入、粘贴或拖入文字、表格或图片。';
     return { reason: 'EMPTY_CONTENT', title: '没有可转换的内容', message };
   }
 
   if (settings.format === 'txt' && !input.hasText && input.hasImages) {
     return {
       reason: 'IMAGE_NOT_SUPPORTED_IN_TXT',
-      title: 'TXT 格式不支持图片',
-      message: '剪贴板内容为图片，TXT 纯文本不支持图片，请切换到 PDF 格式后重试。'
+      title: 'TXT 格式不支持纯图片',
+      message: '当前内容为纯图片，TXT 纯文本不支持图片，请切换到 PDF、Word 或 HTML 格式后重试。'
     };
   }
   return null;
@@ -55,11 +67,12 @@ function validateInput(input, settings, source) {
 function buildFeedbackMessage(generated, bridge, openAfter) {
   const sizeText = formatBytes(generated.sizeBytes);
   const pasteKey = getPasteKeyLabel();
-  const modeNote = generated.mode === 'rich-html'
-    ? '（已保留原表格/图文排版）'
-    : generated.mode === 'image'
-      ? '（图片已转为 PDF）'
-      : '';
+  const notes = [];
+  if (generated.mode === 'rich-html') notes.push('已保留原表格/图文排版');
+  else if (generated.mode === 'dialogue') notes.push('已自动识别多轮对话');
+  else if (generated.mode === 'image') notes.push('图片已打包转档');
+  if (generated.redactHitCount > 0) notes.push(`已脱敏 ${generated.redactHitCount} 处`);
+  const modeNote = notes.length ? `（${notes.join(' · ')}）` : '';
 
   if (openAfter) {
     return {
@@ -70,9 +83,9 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
   if (bridge.pasted) {
     return {
       level: 'success',
-      notifyTitle: '已转为文件并粘贴',
+      notifyTitle: '秒贴已转为文件并粘贴',
       notifyBody: `${generated.fileName}（${sizeText}）`,
-      message: `已生成 ${generated.fileName}（${sizeText}）${modeNote}并自动粘贴到当前会话窗口。`
+      message: `已生成 ${generated.fileName}（${sizeText}）${modeNote}并自动粘贴到当前窗口。`
     };
   }
   if (bridge.copied && bridge.reason === 'NO_ACCESSIBILITY') {
@@ -80,7 +93,7 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
       level: 'success',
       notifyTitle: '文件已放入剪贴板',
       notifyBody: `请按一次 ${pasteKey} 粘贴 ${generated.fileName}`,
-      message: `已生成 ${generated.fileName}（${sizeText}）${modeNote}并放入剪贴板，请按一次 ${pasteKey} 粘贴（开启辅助功能后可自动粘贴）。`
+      message: `已生成 ${generated.fileName}（${sizeText}）${modeNote}并放入剪贴板，请按一次 ${pasteKey} 粘贴。`
     };
   }
   if (bridge.copied) {
@@ -88,7 +101,7 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
       level: 'success',
       notifyTitle: '文件已放入剪贴板',
       notifyBody: `${generated.fileName}（${sizeText}），按 ${pasteKey} 粘贴发送`,
-      message: `已生成 ${generated.fileName}（${sizeText}）${modeNote}并放入剪贴板，在聊天窗口按 ${pasteKey} 即可发送。`
+      message: `已生成 ${generated.fileName}（${sizeText}）${modeNote}并放入剪贴板，按 ${pasteKey} 即可发送。`
     };
   }
   return {
@@ -99,7 +112,7 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
   };
 }
 
-function buildHistoryRecord(generated, plainText, hasImages) {
+function buildHistoryRecord(generated, plainText, hasImages, durationMs = 0) {
   return {
     id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     title: generated.title,
@@ -107,11 +120,14 @@ function buildHistoryRecord(generated, plainText, hasImages) {
     filePath: generated.filePath,
     format: generated.format,
     pdfStyle: generated.pdfStyle || null,
+    theme: generated.theme || null,
     mode: generated.mode || null,
     charCount: plainText.replace(/\s/g, '').length,
     sizeBytes: generated.sizeBytes,
+    durationMs,
+    redactHitCount: generated.redactHitCount || 0,
     createdAt: new Date().toISOString(),
-    previewText: plainText.replace(/\s+/g, ' ').slice(0, 90) || (hasImages ? '[图片文档]' : '')
+    previewText: plainText.replace(/\s+/g, ' ').slice(0, 100) || (hasImages ? '[图片文档]' : '')
   };
 }
 
@@ -124,7 +140,7 @@ async function deliverGeneratedFile(filePath, { openAfter, autoPaste, allowAutoP
   return copyFileAndPaste(filePath, { autoPaste: Boolean(autoPaste && allowAutoPaste) });
 }
 
-function createConversionService({ store, onToast, onStateChange }) {
+function createConversionService({ store, onToast, onStateChange, onBeforeClipboardWrite = null }) {
   let busy = false;
 
   function notify(title, body) {
@@ -144,16 +160,18 @@ function createConversionService({ store, onToast, onStateChange }) {
       return { ok: false, reason: invalid.reason, message: invalid.message };
     }
     if (busy) {
-      return { ok: false, reason: 'BUSY', message: '正在转换上一条内容，请稍候。' };
+      return { ok: false, reason: 'BUSY', message: '正在执行转档任务，请稍候。' };
     }
 
     busy = true;
+    const startedAt = Date.now();
     try {
       const generated = await exportContent(input, store.outputDir, settings, new Date());
-      const record = buildHistoryRecord(generated, input.plainText, input.hasImages);
+      const record = buildHistoryRecord(generated, input.plainText, input.hasImages, Date.now() - startedAt);
       store.addHistory(record);
       cleanupOldFiles(store.outputDir, settings.cleanupDays);
 
+      if (typeof onBeforeClipboardWrite === 'function') onBeforeClipboardWrite();
       const bridgeResult = await deliverGeneratedFile(generated.filePath, {
         openAfter,
         autoPaste,
@@ -185,10 +203,72 @@ function createConversionService({ store, onToast, onStateChange }) {
     });
   }
 
-  return { notify, convertClipboard, convertPayload };
+  async function convertBatch(filePaths, options = {}, onProgress = null) {
+    if (busy) {
+      return { ok: false, message: '当前有正在执行的转档任务，请稍后再试。', results: [] };
+    }
+    if (!Array.isArray(filePaths) || filePaths.length === 0) {
+      return { ok: false, message: '请先添加至少一个待转换的本地文件。', results: [] };
+    }
+
+    busy = true;
+    try {
+      const settings = store.getSettings();
+      const isMerge = Boolean(options && options.mergeMode);
+      const summary = isMerge
+        ? await exportMergedBatch(filePaths, store.outputDir, settings, options, onProgress)
+        : await exportBatchFiles(filePaths, store.outputDir, settings, onProgress);
+
+      for (const item of summary.results) {
+        if (!item.ok) continue;
+        store.addHistory({
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          title: item.sourceName,
+          fileName: item.fileName,
+          filePath: item.filePath,
+          format: item.format,
+          pdfStyle: settings.pdfStyle,
+          theme: settings.theme,
+          mode: item.mode,
+          charCount: item.charCount || 0,
+          sizeBytes: item.sizeBytes || 0,
+          durationMs: item.durationMs || 0,
+          createdAt: new Date().toISOString(),
+          previewText: isMerge
+            ? `[合订本合并] 共整合 ${summary.succeeded} 份文档`
+            : `[批量转档] 源文件：${item.sourceName}`
+        });
+      }
+
+      cleanupOldFiles(store.outputDir, settings.cleanupDays);
+      await onStateChange();
+
+      const msg = isMerge
+        ? `合订本生成完成：已合并 ${summary.succeeded} 个文件${summary.failed ? `（跳过 ${summary.failed} 个）` : ''}。`
+        : `批量转档完成：成功 ${summary.succeeded} 个，失败 ${summary.failed} 个（耗时 ${(summary.durationMs / 1000).toFixed(1)} 秒）。`;
+      notify(isMerge ? '合订本已生成' : '批量转档已完成', msg);
+      onToast(summary.failed > 0 ? 'warn' : 'success', msg);
+      return { ok: true, message: msg, ...summary };
+    } catch (err) {
+      const msg = `批量转档异常：${err.message}`;
+      onToast('error', msg);
+      return { ok: false, message: msg, results: [] };
+    } finally {
+      busy = false;
+    }
+  }
+
+  return {
+    notify,
+    readClipboardContent,
+    convertClipboard,
+    convertPayload,
+    convertBatch
+  };
 }
 
 module.exports = {
   createConversionService,
+  readClipboardContent,
   formatBytes
 };

@@ -6,6 +6,7 @@ const { pathToFileURL } = require('url');
 
 const {
   buildSmartFilename,
+  buildConfiguredFilename,
   extractTitle,
   formatTxtContent,
   escapeHtml
@@ -13,19 +14,36 @@ const {
 const { detectDialogueTurns } = require('../src/main/parser/dialogue');
 const { renderMarkdownBlocks } = require('../src/main/parser/markdown');
 const { stripHtmlTags, shouldUseRichHtml, sanitizeRichHtml } = require('../src/main/parser/htmlSanitizer');
+const { htmlToMarkdown, buildMarkdownDocument } = require('../src/main/parser/htmlToMarkdown');
+const { redactText, redactHtml, redactPayload } = require('../src/main/parser/redactor');
+const { analyzeContent } = require('../src/main/parser/analyzer');
 const {
   buildTextDocumentHtml,
   buildRichDocumentHtml,
-  buildImageDocumentHtml
+  buildImageDocumentHtml,
+  buildPreviewHtml,
+  buildWatermarkLayer,
+  injectDocumentToc
 } = require('../src/main/export/htmlBuilder');
+const { buildDocxBuffer } = require('../src/main/export/docxBuilder');
 const {
   inlineExternalImages,
   isPrivateIp,
   isValidImageBuffer
 } = require('../src/main/export/imageInliner');
 const { AppStore } = require('../src/main/store');
+const { createClipboardWatcher } = require('../src/main/clipboardWatcher');
+const { collectDiagnostics } = require('../src/main/diagnostics');
 const { isAllowedOutputFile } = require('../src/main/ipc');
-const { exportTxtFile, cleanupOldFiles } = require('../src/main/export/fileExporter');
+const {
+  exportTxtFile,
+  exportMarkdownFile,
+  exportDocxFile,
+  exportHtmlFile,
+  exportBatchFiles,
+  exportMergedBatch,
+  cleanupOldFiles
+} = require('../src/main/export/fileExporter');
 const {
   getWinScriptPath,
   copyFileToClipboard,
@@ -267,6 +285,318 @@ async function run() {
       assert.strictEqual(cleanupOldFiles(tmpDir, 7), 1);
       assert(!fs.existsSync(f1.filePath));
       assert(fs.existsSync(f2.filePath));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('内容结构分析引擎准确识别对话、结构化长文与空输入并估算页数', () => {
+    const empty = analyzeContent({ text: '   ' });
+    assert.strictEqual(empty.isEmpty, true);
+    assert.strictEqual(empty.estimatedPages, 0);
+
+    const dialogueStats = analyzeContent({ text: golden.dialogueCase.input }, { detectDialogue: true, pdfStyle: 'mobile' });
+    assert.strictEqual(dialogueStats.mode, 'dialogue');
+    assert.strictEqual(dialogueStats.dialogueTurns, golden.dialogueCase.expectedTurns);
+    assert(dialogueStats.speakers.length >= 2);
+    assert(dialogueStats.estimatedPages >= 1);
+
+    const reportText = '# 一级标题\n\n## 第一节\n正文内容\n\n## 第二节\n```js\nconst a = 1;\n```\n\n| 列A | 列B |\n| --- | --- |\n| 1 | 2 |';
+    const mdStats = analyzeContent({ text: reportText }, { detectDialogue: false, pdfStyle: 'a4' });
+    assert.strictEqual(mdStats.mode, 'markdown');
+    assert.strictEqual(mdStats.headingCount, 3);
+    assert.strictEqual(mdStats.codeBlockCount, 1);
+    assert.strictEqual(mdStats.tableCount, 1);
+  });
+
+  await test('多模板命名规则、四套主题、自动目录、安全水印与实时预览正常工作', () => {
+    const fDate = buildConfiguredFilename('# 项目纪要\n正文', 'pdf', { filenamePattern: 'date_title' }, fixedDate);
+    assert.strictEqual(fDate.fileName, '20261127_项目纪要.pdf');
+
+    const fPrefix = buildConfiguredFilename('# 项目纪要\n正文', 'html', {
+      filenamePattern: 'prefix_title',
+      filenamePrefix: '秒贴'
+    }, fixedDate);
+    assert.strictEqual(fPrefix.fileName, '秒贴_项目纪要_1127_1435.html');
+
+    const watermark = buildWatermarkLayer('<script>内部资料</script>');
+    assert(watermark.includes('watermark-layer'));
+    assert(!watermark.includes('<script>'));
+
+    const reportHtml = buildTextDocumentHtml('# 总纲\n\n## 第一章 背景\n内容一\n\n## 第二章 方案\n内容二', {
+      pdfStyle: 'a4',
+      theme: 'business',
+      fontScale: 'large',
+      lineHeight: 'relaxed',
+      includeToc: true,
+      headerText: '秒贴测试页眉',
+      watermarkText: '仅供内部参考',
+      createdAt: fixedDate
+    });
+    assert(reportHtml.includes('class="doc-toc"'));
+    assert(reportHtml.includes('内容目录（共 3 节）'));
+    assert(reportHtml.includes('秒贴测试页眉'));
+    assert(reportHtml.includes('商务公文'));
+    assert(reportHtml.includes('watermark-layer'));
+
+    const singleHeading = injectDocumentToc('<h2>唯一标题</h2><p>正文</p>', true);
+    assert.strictEqual(singleHeading.tocHtml, '');
+
+    const preview = buildPreviewHtml({ text: '# 预览标题\n\n测试正文' }, { format: 'pdf', theme: 'academic' });
+    assert(preview.includes('学术笔记'));
+    assert(preview.includes('预览标题'));
+  });
+
+  await test('独立 HTML 导出与多文件批量转档调度（含进度回调与非法扩展名容错）', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'miaotie-batch-'));
+    try {
+      const inDir = path.join(tmpDir, 'in');
+      const outDir = path.join(tmpDir, 'out');
+      fs.mkdirSync(inDir, { recursive: true });
+
+      const mdFile = path.join(inDir, 'note.md');
+      const htmlFile = path.join(inDir, 'table.html');
+      const badFile = path.join(inDir, 'binary.exe');
+      fs.writeFileSync(mdFile, '# 批量测试文档\n\n## 第一节\n正文内容一\n\n## 第二节\n正文内容二', 'utf8');
+      fs.writeFileSync(htmlFile, '<table><tr><th>指标</th><th>数值</th></tr><tr><td>耗时</td><td>12ms</td></tr></table>', 'utf8');
+      fs.writeFileSync(badFile, 'MZ_FAKE', 'utf8');
+
+      const singleHtml = await exportHtmlFile(
+        { text: '# 单文件导出\n\n正文测试' },
+        outDir,
+        { theme: 'minimal', pdfStyle: 'a4', includeToc: false },
+        fixedDate
+      );
+      assert(fs.existsSync(singleHtml.filePath));
+      assert(fs.readFileSync(singleHtml.filePath, 'utf8').includes('秒贴长文智能转档软件 V1.0'));
+
+      const events = [];
+      const summary = await exportBatchFiles(
+        [mdFile, htmlFile, badFile],
+        outDir,
+        { format: 'html', theme: 'business', pdfStyle: 'a4', preserveRichFormat: true },
+        (ev) => events.push(ev)
+      );
+      assert.strictEqual(summary.total, 3);
+      assert.strictEqual(summary.succeeded, 2);
+      assert.strictEqual(summary.failed, 1);
+      assert(events.some((e) => e.status === 'processing'));
+      assert(events.some((e) => e.status === 'done'));
+      assert(events.some((e) => e.status === 'error'));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('模板库管理、历史单条删除、统计汇总与系统诊断报告', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'miaotie-store-ext-'));
+    try {
+      const store = new AppStore(tmpDir);
+      store.updateSettings({
+        format: 'html',
+        theme: 'academic',
+        fontScale: 'large',
+        lineHeight: 'relaxed',
+        watermarkText: '个人归档'
+      });
+      const tpl = store.saveCustomTemplate({ name: '科研论文摘录', desc: '墨青学术大字版' });
+      assert(store.getTemplates().some((t) => t.id === tpl.id));
+
+      store.resetSettings();
+      assert.strictEqual(store.getSettings().format, 'pdf');
+      assert.strictEqual(store.getSettings().theme, 'fresh');
+
+      store.applyTemplate(tpl.id);
+      assert.strictEqual(store.getSettings().format, 'html');
+      assert.strictEqual(store.getSettings().theme, 'academic');
+      assert.strictEqual(store.getSettings().watermarkText, '个人归档');
+
+      assert.strictEqual(store.deleteCustomTemplate(tpl.id), true);
+      assert(!store.getTemplates().some((t) => t.id === tpl.id));
+
+      store.addHistory({
+        id: 'rec_1',
+        title: '测试一',
+        fileName: '测试一.html',
+        filePath: path.join(store.outputDir, '测试一.html'),
+        format: 'html',
+        mode: 'markdown',
+        charCount: 320,
+        sizeBytes: 4096,
+        createdAt: new Date().toISOString()
+      });
+      assert.strictEqual(store.getStats().totalCount, 1);
+      assert.strictEqual(store.getStats().totalChars, 320);
+      assert.strictEqual(store.getStats().byFormat.html, 1);
+      assert(store.deleteHistoryItem('rec_1'));
+      assert.strictEqual(store.getHistory().length, 0);
+
+      const diag = collectDiagnostics({
+        outputDir: store.outputDir,
+        registeredShortcut: 'CommandOrControl+Shift+V',
+        shortcutLabel: '⌘ + ⇧ + V',
+        shortcutError: null,
+        accessibilityTrusted: true,
+        stats: store.getStats()
+      });
+      assert.strictEqual(diag.identity.appName, '秒贴长文智能转档软件');
+      assert.strictEqual(diag.identity.shortName, '秒贴');
+      assert.strictEqual(diag.identity.version, 'V1.0');
+      assert.strictEqual(diag.checks.length, 5);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('隐私脱敏引擎准确打码手机/身份证/邮箱/密钥与自定义词典且不破坏 HTML 标签', () => {
+    const sample = '电话 13812345678，身份证 620102199901011234，邮箱 testuser@demo.cn，密钥 sk-abc1234567890defghij，代号 内部项目X';
+    const res = redactText(sample, {
+      redactRules: { phone: true, idCard: true, email: true, secretKey: true, bankCard: true, ipv4: false },
+      customRedactTerms: '内部项目X=>【某项目】'
+    });
+    assert(res.text.includes('138••••5678'));
+    assert(res.text.includes('6201••••••••••1234'));
+    assert(res.text.includes('te•••r@demo.cn'));
+    assert(res.text.includes('[已脱敏密钥]'));
+    assert(res.text.includes('【某项目】'));
+    assert.strictEqual(res.hitCount, 5);
+
+    const htmlIn = '<p data-phone="13812345678">联系：13812345678</p><img src="data:image/png;base64,13812345678AAAA" />';
+    const htmlOut = redactHtml(htmlIn, {});
+    assert(htmlOut.html.includes('data-phone="13812345678"'));
+    assert(htmlOut.html.includes('data:image/png;base64,13812345678AAAA'));
+    assert(htmlOut.html.includes('联系：138••••5678'));
+
+    const off = redactPayload({ text: sample }, { redactEnabled: false });
+    assert.strictEqual(off.applied, false);
+    assert.strictEqual(off.payload.text, sample);
+  });
+
+  await test('增强 Markdown 解析：待办清单、高亮、删除线、脚注与离线数学/化学公式', () => {
+    const md = [
+      '- [x] 已完成事项',
+      '- [ ] 待办事项',
+      '正文包含 ==荧光高亮==、~~删除文字~~、H~2~O 与 ΔΔG^‡^，引用脚注[^1]。',
+      '',
+      '$$\\Delta G = \\frac{a}{b} + \\sqrt{x^2 + y^2}$$',
+      '',
+      '[^1]: 这是离线脚注说明。'
+    ].join('\n');
+    const html = renderMarkdownBlocks(md);
+    assert(html.includes('class="task-list"'));
+    assert(html.includes('task-done'));
+    assert(html.includes('<mark>荧光高亮</mark>'));
+    assert(html.includes('<del>删除文字</del>'));
+    assert(html.includes('H<sub>2</sub>O'));
+    assert(html.includes('ΔΔG<sup>‡</sup>'));
+    assert(html.includes('class="math-block"'));
+    assert(html.includes('class="math-frac"'));
+    assert(html.includes('class="math-sqrt"'));
+    assert(html.includes('class="footnotes"'));
+    assert(html.includes('这是离线脚注说明。'));
+  });
+
+  await test('HTML 转 Markdown 反向清洗、纯原生 Word (.docx) 引擎与合订本合并导出', async () => {
+    const rich = '<h2>实验结果</h2><table><tr><th>指标</th><th>数值</th></tr><tr><td>收率</td><td><strong>95%</strong></td></tr></table>';
+    const md = htmlToMarkdown(rich);
+    assert(md.includes('## 实验结果'));
+    assert(md.includes('| 指标 | 数值 |'));
+    assert(md.includes('**95%**'));
+
+    const mdDoc = buildMarkdownDocument({ text: '', html: rich, images: [{ src: 'data:image/png;base64,AAAA', caption: '谱图 A' }] });
+    assert(mdDoc.content.includes('谱图 A'));
+
+    const iconData = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'icon.png')).toString('base64');
+    const docxBuilt = buildDocxBuffer(
+      {
+        text: '# Word 导出测试\n\n- [x] 验证原生 OOXML\n\n| 列A | 列B |\n| --- | --- |\n| 1 | 2 |',
+        images: [{ src: iconData, caption: '秒贴徽标图' }]
+      },
+      { theme: 'business', pdfOrientation: 'landscape', pdfMargin: 'narrow' }
+    );
+    assert(Buffer.isBuffer(docxBuilt.buffer));
+    assert.strictEqual(docxBuilt.buffer[0], 0x50); // 'P'
+    assert.strictEqual(docxBuilt.buffer[1], 0x4b); // 'K'
+    assert(docxBuilt.buffer.length > 3000);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'miaotie-merge-'));
+    try {
+      const inDir = path.join(tmpDir, 'in');
+      const outDir = path.join(tmpDir, 'out');
+      fs.mkdirSync(inDir, { recursive: true });
+      const f1 = path.join(inDir, '第一章_方案.md');
+      const f2 = path.join(inDir, '第二章_结果.txt');
+      fs.writeFileSync(f1, '方案正文内容，联系人 13911112222', 'utf8');
+      fs.writeFileSync(f2, '实验结果汇总内容', 'utf8');
+
+      const mdSaved = await exportMarkdownFile({ text: '', html: rich }, outDir, {}, fixedDate);
+      assert(fs.existsSync(mdSaved.filePath));
+      const docxSaved = await exportDocxFile({ text: '# 测试\n正文' }, outDir, {}, fixedDate);
+      assert(fs.existsSync(docxSaved.filePath));
+
+      const merged = await exportMergedBatch(
+        [f1, f2],
+        outDir,
+        { format: 'html', theme: 'academic', redactEnabled: true },
+        { mergeTitle: '年度研发合订本' }
+      );
+      assert.strictEqual(merged.mergeMode, true);
+      assert.strictEqual(merged.succeeded, 2);
+      assert(merged.mergedFile && fs.existsSync(merged.mergedFile.filePath));
+      const mergedHtml = fs.readFileSync(merged.mergedFile.filePath, 'utf8');
+      assert(mergedHtml.includes('年度研发合订本'));
+      assert(mergedHtml.includes('第 1 章 · 第一章_方案'));
+      assert(mergedHtml.includes('第 2 章 · 第二章_结果'));
+      assert(mergedHtml.includes('139••••2222'));
+      assert(!mergedHtml.includes('13911112222'));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('剪贴板长文智能守卫去重与阈值触发以及新设置项持久化', () => {
+    let currentClip = { text: '短文', html: '' };
+    const alerts = [];
+    const watcher = createClipboardWatcher({
+      readClipboard: () => currentClip,
+      getSettings: () => ({ clipboardGuardEnabled: true, clipboardGuardMinChars: 200, shortcut: 'CommandOrControl+Shift+V' }),
+      getShortcutLabel: () => '⌘ + ⇧ + V',
+      onLongTextDetected: (ev) => alerts.push(ev)
+    });
+    watcher.tick();
+    assert.strictEqual(alerts.length, 0);
+
+    currentClip = { text: '长文本测试'.repeat(60), html: '' };
+    watcher.tick();
+    assert.strictEqual(alerts.length, 1);
+    // 相同内容不重复提醒
+    watcher.tick();
+    assert.strictEqual(alerts.length, 1);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'miaotie-pref-'));
+    try {
+      const store = new AppStore(tmpDir);
+      store.updateSettings({
+        appearance: 'dark',
+        format: 'docx',
+        pdfOrientation: 'landscape',
+        pdfMargin: 'narrow',
+        pdfPageNumber: 'right',
+        redactEnabled: true,
+        redactRules: { ipv4: true },
+        clipboardGuardEnabled: true,
+        clipboardGuardMinChars: 800
+      });
+      const reloaded = new AppStore(tmpDir).getSettings();
+      assert.strictEqual(reloaded.appearance, 'dark');
+      assert.strictEqual(reloaded.format, 'docx');
+      assert.strictEqual(reloaded.pdfOrientation, 'landscape');
+      assert.strictEqual(reloaded.pdfMargin, 'narrow');
+      assert.strictEqual(reloaded.pdfPageNumber, 'right');
+      assert.strictEqual(reloaded.redactEnabled, true);
+      assert.strictEqual(reloaded.redactRules.ipv4, true);
+      assert.strictEqual(reloaded.clipboardGuardEnabled, true);
+      assert.strictEqual(reloaded.clipboardGuardMinChars, 800);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
 
-const { exportPdfFile } = require('../src/main/export/fileExporter');
+const { exportPdfFile, exportDocxFile } = require('../src/main/export/fileExporter');
 const { copyFileToClipboard, inspectMacPasteboard } = require('../src/main/platform/bridge');
 
 const SAMPLE_DIALOGUE = `陈晨 09:42
@@ -57,18 +57,33 @@ app.whenReady().then(async () => {
       { pdfStyle: 'mobile', preserveRichFormat: true }
     );
     const imgPdf = await exportPdfFile(
-      { images: [iconDataUrl] },
+      { images: [{ src: iconDataUrl, caption: '秒贴新图标示意' }] },
       outDir,
       { pdfStyle: 'mobile' }
     );
+    const landscapePdf = await exportPdfFile(
+      { text: SAMPLE_DIALOGUE },
+      outDir,
+      { pdfStyle: 'a4', pdfOrientation: 'landscape', pdfMargin: 'narrow', pdfPageNumber: 'right', theme: 'business' }
+    );
+    const wordDocx = await exportDocxFile(
+      { text: SAMPLE_DIALOGUE, images: [{ src: iconDataUrl, caption: '内嵌示例图' }] },
+      outDir,
+      { theme: 'business', pdfOrientation: 'portrait' }
+    );
 
-    for (const item of [dialoguePdf, richPdf, imgPdf]) {
+    for (const item of [dialoguePdf, richPdf, imgPdf, landscapePdf]) {
       assert(fs.existsSync(item.filePath), `PDF missing: ${item.filePath}`);
       const buf = fs.readFileSync(item.filePath);
       assert(buf.slice(0, 5).toString('ascii') === '%PDF-', 'Invalid PDF header');
       assert(buf.length > 5000, `PDF unexpectedly tiny: ${buf.length} bytes`);
       console.log(`Generated [${item.mode}] PDF: ${item.fileName} (${buf.length} bytes)`);
     }
+
+    assert(fs.existsSync(wordDocx.filePath), 'DOCX missing');
+    const docxBuf = fs.readFileSync(wordDocx.filePath);
+    assert(docxBuf[0] === 0x50 && docxBuf[1] === 0x4b, 'Invalid DOCX zip header');
+    console.log(`Generated [${wordDocx.mode}] DOCX: ${wordDocx.fileName} (${docxBuf.length} bytes)`);
 
     if (process.platform === 'darwin') {
       const clipRes = await copyFileToClipboard(richPdf.filePath);

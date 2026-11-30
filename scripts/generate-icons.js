@@ -76,6 +76,15 @@ function blendPixel(dst, idx, r, g, b, a) {
   dst[idx + 3] = Math.round(outA * 255);
 }
 
+function sdSegment(px, py, ax, ay, bx, by) {
+  const pax = px - ax;
+  const pay = py - ay;
+  const bax = bx - ax;
+  const bay = by - ay;
+  const h = Math.max(0, Math.min(1, (pax * bax + pay * bay) / (bax * bax + bay * bay)));
+  return Math.hypot(pax - bax * h, pay - bay * h);
+}
+
 function renderAppIconRgba(size) {
   const buf = Buffer.alloc(size * size * 4);
   const aa = 1.35 / size;
@@ -86,59 +95,83 @@ function renderAppIconRgba(size) {
       const py = (y + 0.5) / size;
       const idx = (y * size + x) * 4;
 
-      // 1. Emerald rounded squircle background
-      const bgDist = sdRoundedBox(px, py, 0.5, 0.5, 0.43, 0.43, 0.115);
+      // 1. 苹果系统蓝渐变圆角矩形背景（深海蓝 #1D4ED8 -> 系统蓝 #0A84FF -> 晴空蓝 #38BDF8）
+      const bgDist = sdRoundedBox(px, py, 0.5, 0.5, 0.435, 0.435, 0.125);
       const bgCov = Math.max(0, Math.min(1, 0.5 - bgDist / aa));
       if (bgCov > 0) {
-        const t = Math.max(0, Math.min(1, (px * 0.35 + py * 0.65)));
-        const r = Math.round(12 * (1 - t) + 5 * t);
-        const g = Math.round(205 * (1 - t) + 162 * t);
-        const b = Math.round(104 * (1 - t) + 79 * t);
+        const t = Math.max(0, Math.min(1, px * 0.45 + py * 0.55));
+        let r;
+        let g;
+        let b;
+        if (t < 0.55) {
+          const u = t / 0.55;
+          r = Math.round(29 * (1 - u) + 10 * u);
+          g = Math.round(78 * (1 - u) + 132 * u);
+          b = Math.round(216 * (1 - u) + 255 * u);
+        } else {
+          const u = (t - 0.55) / 0.45;
+          r = Math.round(10 * (1 - u) + 56 * u);
+          g = Math.round(132 * (1 - u) + 189 * u);
+          b = Math.round(255 * (1 - u) + 248 * u);
+        }
+        // 顶部柔和微高光，营造苹果原生玻璃质感
+        const sheen = Math.max(0, 1 - py * 2.1) * 0.14;
+        r = Math.min(255, Math.round(r + (255 - r) * sheen));
+        g = Math.min(255, Math.round(g + (255 - g) * sheen));
+        b = Math.min(255, Math.round(b + (255 - b) * sheen));
         blendPixel(buf, idx, r, g, b, bgCov);
       }
 
-      // 2. White document sheet with clean top-right folded corner
-      const docLeft = 0.265;
-      const docRight = 0.735;
-      const docTop = 0.215;
-      const docBottom = 0.785;
-      const foldSize = 0.145;
-      const foldX = docRight - foldSize; // 0.59
-      const foldY = docTop + foldSize;   // 0.36
+      // 2. 纯白折角纸页主体
+      const docRight = 0.74;
+      const docTop = 0.21;
+      const foldSize = 0.15;
+      const foldX = docRight - foldSize;
+      const foldY = docTop + foldSize;
 
-      const docDist = sdRoundedBox(px, py, 0.5, 0.5, 0.235, 0.285, 0.044);
-      // Diagonal line passing through (foldX, docTop) and (docRight, foldY):
-      // (px - foldX) - (py - docTop) > 0 is upper-right triangle to cut off
+      const docDist = sdRoundedBox(px, py, 0.5, 0.5, 0.24, 0.29, 0.048);
       const diagDist = ((px - foldX) - (py - docTop)) / Math.SQRT2;
       const docWithFold = Math.max(docDist, diagDist);
       const docCov = Math.max(0, Math.min(1, 0.5 - docWithFold / aa));
       if (docCov > 0) {
-        blendPixel(buf, idx, 255, 255, 255, docCov);
+        blendPixel(buf, idx, 255, 255, 255, docCov * 0.98);
       }
 
-      // 3. Clean folded corner flap (right triangle nestled inside the cut corner)
-      const flapDist = Math.max(
-        foldX - px,        // px >= foldX
-        py - foldY,        // py <= foldY
-        diagDist           // below-left of diagonal
-      );
+      // 3. 冰蓝折角内翻页
+      const flapDist = Math.max(foldX - px, py - foldY, diagDist);
       const flapCov = Math.max(0, Math.min(1, 0.5 - flapDist / aa));
       if (flapCov > 0 && docWithFold <= aa) {
-        blendPixel(buf, idx, 188, 238, 210, flapCov * 0.95);
+        blendPixel(buf, idx, 186, 224, 255, flapCov * 0.95);
       }
 
-      // 4. Three neat emerald text lines inside document
+      // 4. 纸页内两条简洁系统蓝排文字线
       const lines = [
-        { cy: 0.445, hw: 0.135, cx: 0.495 },
-        { cy: 0.545, hw: 0.135, cx: 0.495 },
-        { cy: 0.645, hw: 0.088, cx: 0.448 }
+        { cy: 0.435, hw: 0.138, cx: 0.495 },
+        { cy: 0.535, hw: 0.115, cx: 0.472 }
       ];
       for (const ln of lines) {
         const ld = sdRoundedBox(px, py, ln.cx, ln.cy, ln.hw, 0.023, 0.02);
         const lCov = Math.max(0, Math.min(1, 0.5 - ld / aa));
         if (lCov > 0) {
-          blendPixel(buf, idx, 7, 178, 88, lCov);
+          blendPixel(buf, idx, 10, 122, 245, lCov);
         }
+      }
+
+      // 5. 右下角“闪电秒转”徽标（由两段折线构成锐利闪电感）
+      const bolt1 = sdSegment(px, py, 0.625, 0.575, 0.568, 0.655) - 0.022;
+      const bolt2 = sdSegment(px, py, 0.568, 0.655, 0.632, 0.655) - 0.019;
+      const bolt3 = sdSegment(px, py, 0.632, 0.655, 0.580, 0.732) - 0.022;
+      const boltDist = Math.min(bolt1, bolt2, bolt3);
+      const boltCov = Math.max(0, Math.min(1, 0.5 - boltDist / aa));
+      if (boltCov > 0) {
+        blendPixel(buf, idx, 0, 112, 243, boltCov);
+      }
+
+      // 左侧第三条短行平衡视觉
+      const shortLine = sdRoundedBox(px, py, 0.43, 0.635, 0.072, 0.023, 0.02);
+      const shortCov = Math.max(0, Math.min(1, 0.5 - shortLine / aa));
+      if (shortCov > 0) {
+        blendPixel(buf, idx, 96, 165, 250, shortCov);
       }
     }
   }

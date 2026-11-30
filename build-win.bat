@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 echo ============================================
-echo   Paste2File - Windows 一键打包脚本
+echo   秒贴长文智能转档软件 V1.0 - Windows 一键打包脚本
 echo ============================================
 echo.
 
@@ -32,6 +32,6 @@ if %errorlevel% neq 0 (
 )
 
 echo.
-echo 打包完成！请打开 dist 文件夹查看生成的 .exe 文件。
+echo 打包完成！请打开 dist 文件夹查看生成的秒贴安装包 (.exe)。
 explorer dist
 pause

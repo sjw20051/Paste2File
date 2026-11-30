@@ -1,3 +1,10 @@
+/**
+ * 模块名称：智能文档标题提取、命名规则生成与防乱码编码工具
+ * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
+ * 功能说明：自动从正文首行提炼核心标题、规避 Windows 系统保留文件名与非法路径字符，
+ *           支持多种命名模板及 UTF-8 BOM + CRLF 文本格式化。
+ */
+
 const WINDOWS_RESERVED_NAMES = new Set([
   'CON', 'PRN', 'AUX', 'NUL',
   'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
@@ -18,7 +25,8 @@ function formatDateTime(date = new Date()) {
   const minute = pad2(date.getMinutes());
   return {
     full: `${year}-${month}-${day} ${hour}:${minute}`,
-    stamp: `${month}${day}_${hour}${minute}`
+    stamp: `${month}${day}_${hour}${minute}`,
+    dateCompact: `${year}${month}${day}`
   };
 }
 
@@ -91,6 +99,40 @@ function buildSmartFilename(text, ext, now = new Date(), fallback = '长文文�
   };
 }
 
+function sanitizePrefix(prefix) {
+  const cleaned = String(prefix || '')
+    .replace(/[\\/:*?"<>|\r\n\t]+/g, '')
+    .replace(/\s+/g, '_')
+    .trim()
+    .slice(0, 12);
+  if (!cleaned || WINDOWS_RESERVED_NAMES.has(cleaned.toUpperCase())) {
+    return '秒贴';
+  }
+  return cleaned;
+}
+
+/**
+ * 按用户配置的命名模板生成最终文件名，兼容三种命名策略：
+ * - title_time:   智能标题_月日_时分.ext
+ * - date_title:   年月日_智能标题.ext
+ * - prefix_title: 自定义前缀_智能标题_月日_时分.ext
+ */
+function buildConfiguredFilename(text, ext, options = {}, now = new Date(), fallback = '长文文档') {
+  const normalizedExt = String(ext || 'pdf').replace(/^\./, '').toLowerCase();
+  const title = extractTitle(text, fallback);
+  const { stamp, dateCompact } = formatDateTime(now);
+  const pattern = options.filenamePattern || 'title_time';
+
+  if (pattern === 'date_title') {
+    return { title, fileName: `${dateCompact}_${title}.${normalizedExt}` };
+  }
+  if (pattern === 'prefix_title') {
+    const prefix = sanitizePrefix(options.filenamePrefix);
+    return { title, fileName: `${prefix}_${title}_${stamp}.${normalizedExt}` };
+  }
+  return { title, fileName: `${title}_${stamp}.${normalizedExt}` };
+}
+
 function formatTxtContent(text) {
   const normalized = String(text || '').replace(/\r\n?/g, '\n');
   // 写入 UTF-8 BOM 和 CRLF 换行，防止 Windows 记事本或移动端预览误判为 GBK 导致中文乱码
@@ -101,7 +143,9 @@ module.exports = {
   formatDateTime,
   escapeHtml,
   sanitizeTitleForFilename,
+  sanitizePrefix,
   extractTitle,
   buildSmartFilename,
+  buildConfiguredFilename,
   formatTxtContent
 };

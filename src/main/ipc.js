@@ -1,6 +1,20 @@
+/**
+ * 模块名称：主进程与渲染进程 IPC 通信桥接模块
+ * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
+ * 功能说明：注册所有受控跨进程接口，包括实时排版预览、剪贴板载入、本地文档与图片拖拽解析、
+ *           单次/批量/合订本转档、模板管理、历史记录维护与系统环境诊断，严格校验安全边界。
+ */
+
 const fs = require('fs');
 const path = require('path');
-const { getPasteKeyLabel } = require('./config');
+const {
+  SUPPORTED_IMPORT_EXTENSIONS,
+  SUPPORTED_IMAGE_EXTENSIONS,
+  getPasteKeyLabel
+} = require('./config');
+const { analyzeContent } = require('./parser/analyzer');
+const { buildPreviewHtml } = require('./export/htmlBuilder');
+const { readLocalDocumentFile, readLocalImageFile } = require('./export/fileExporter');
 const {
   copyFileToClipboard,
   checkMacAccessibility,
@@ -9,6 +23,9 @@ const {
 
 const isMac = process.platform === 'darwin';
 
+/**
+ * 严格校验目标路径是否位于受管输出目录直接子级（防止路径穿越与符号链接逃逸）
+ */
 function isAllowedOutputFile(filePath, outputDir) {
   if (typeof filePath !== 'string' || !filePath || !outputDir) return false;
   if (!fs.existsSync(filePath) || !fs.existsSync(outputDir)) return false;
@@ -21,7 +38,18 @@ function isAllowedOutputFile(filePath, outputDir) {
   }
 }
 
-function registerConversionHandlers(ipcMain, converter) {
+function registerConversionHandlers(ipcMain, store, converter, getMainWindow) {
+  ipcMain.handle('render-preview', (_, payload = {}) => {
+    const settings = store.getSettings();
+    const analysis = analyzeContent(payload, settings);
+    const html = buildPreviewHtml(payload, settings);
+    return { html, analysis };
+  });
+
+  ipcMain.handle('read-clipboard-preview', () => {
+    return converter.readClipboardContent();
+  });
+
   ipcMain.handle('convert-clipboard', (_, options = {}) => {
     return converter.convertClipboard({
       fromHotkey: false,
@@ -44,19 +72,150 @@ function registerConversionHandlers(ipcMain, converter) {
       }
     );
   });
+
+  ipcMain.handle('run-batch-convert', (_, payload = {}) => {
+    const filePaths = Array.isArray(payload) ? payload : (payload.filePaths || []);
+    const options = Array.isArray(payload) ? {} : {
+      mergeMode: Boolean(payload.mergeMode),
+      mergeTitle: payload.mergeTitle || ''
+    };
+    return converter.convertBatch(filePaths, options, (progress) => {
+      const win = typeof getMainWindow === 'function' ? getMainWindow() : null;
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('batch-progress', progress);
+      }
+    });
+  });
 }
 
-function registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange) {
+function registerDialogHandlers(ipcMain, dialog, getMainWindow) {
+  const docFilters = [
+    { name: '支持的文档文件', extensions: ['txt', 'md', 'markdown', 'html', 'htm'] },
+    { name: 'Markdown / 文本文件', extensions: ['md', 'markdown', 'txt'] },
+    { name: 'HTML 网页文件', extensions: ['html', 'htm'] }
+  ];
+
+  const imgFilters = [
+    { name: '图片文件', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }
+  ];
+
+  ipcMain.handle('import-local-file', async () => {
+    const win = typeof getMainWindow === 'function' ? getMainWindow() : undefined;
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: '选择要导入工作台的文档文件',
+      properties: ['openFile'],
+      filters: docFilters
+    });
+    if (canceled || !filePaths || filePaths.length === 0) {
+      return { canceled: true };
+    }
+    try {
+      const doc = await readLocalDocumentFile(filePaths[0]);
+      return { canceled: false, ok: true, doc };
+    } catch (err) {
+      return { canceled: false, ok: false, message: err.message || '读取文件失败' };
+    }
+  });
+
+  ipcMain.handle('import-local-images', async () => {
+    const win = typeof getMainWindow === 'function' ? getMainWindow() : undefined;
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: '选择要附加的图片文件',
+      properties: ['openFile', 'multiSelections'],
+      filters: imgFilters
+    });
+    if (canceled || !filePaths || filePaths.length === 0) {
+      return { canceled: true, images: [] };
+    }
+    const images = [];
+    for (const fp of filePaths.slice(0, 20)) {
+      try {
+        images.push(await readLocalImageFile(fp));
+      } catch {
+        continue;
+      }
+    }
+    return { canceled: false, ok: true, images };
+  });
+
+  ipcMain.handle('read-dropped-files', async (_, filePaths = []) => {
+    const list = Array.isArray(filePaths) ? filePaths.filter((p) => typeof p === 'string' && p).slice(0, 30) : [];
+    const docs = [];
+    const images = [];
+    const batchCandidates = [];
+    const skipped = [];
+
+    for (const fp of list) {
+      const ext = path.extname(fp).toLowerCase();
+      try {
+        if (SUPPORTED_IMPORT_EXTENSIONS.includes(ext)) {
+          const stat = fs.statSync(fp);
+          if (stat.isFile()) {
+            batchCandidates.push({
+              filePath: fp,
+              fileName: path.basename(fp),
+              ext,
+              sizeBytes: stat.size
+            });
+            if (docs.length === 0) {
+              docs.push(await readLocalDocumentFile(fp));
+            }
+          }
+        } else if (SUPPORTED_IMAGE_EXTENSIONS.includes(ext)) {
+          images.push(await readLocalImageFile(fp));
+        } else {
+          skipped.push(path.basename(fp));
+        }
+      } catch {
+        skipped.push(path.basename(fp));
+      }
+    }
+    return { docs, images, batchCandidates, skipped };
+  });
+
+  ipcMain.handle('select-batch-files', async () => {
+    const win = typeof getMainWindow === 'function' ? getMainWindow() : undefined;
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: '选择待批量转档或合并的多个文件',
+      properties: ['openFile', 'multiSelections'],
+      filters: docFilters
+    });
+    if (canceled || !filePaths || filePaths.length === 0) {
+      return { canceled: true, files: [] };
+    }
+
+    const files = [];
+    for (const filePath of filePaths) {
+      try {
+        const stat = fs.statSync(filePath);
+        if (stat.isFile()) {
+          files.push({
+            filePath,
+            fileName: path.basename(filePath),
+            ext: path.extname(filePath).toLowerCase(),
+            sizeBytes: stat.size
+          });
+        }
+      } catch {
+        continue;
+      }
+    }
+    return { canceled: false, files };
+  });
+}
+
+function registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange, onBeforeClipboardWrite) {
   ipcMain.handle('copy-history-file', async (_, filePath) => {
     if (!isAllowedOutputFile(filePath, store.outputDir)) {
       return { ok: false, message: '该文件不在输出目录内，或已被清理移动。' };
     }
+    if (typeof onBeforeClipboardWrite === 'function') onBeforeClipboardWrite();
     const res = await copyFileToClipboard(filePath);
     const pasteKey = getPasteKeyLabel();
     return {
       ok: Boolean(res.copied),
       message: res.copied
-        ? `已将文件重新放入剪贴板，在聊天窗口按 ${pasteKey} 即可发送。`
+        ? `已将文件重新放入剪贴板，在目标窗口按 ${pasteKey} 即可发送。`
         : `复制失败：${res.reason || '未知原因'}`
     };
   });
@@ -78,10 +237,50 @@ function registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange)
     return true;
   });
 
+  ipcMain.handle('delete-history-item', async (_, { id, removeFile = false } = {}) => {
+    const removed = store.deleteHistoryItem(id);
+    if (removed && removeFile && isAllowedOutputFile(removed.filePath, store.outputDir)) {
+      try {
+        fs.unlinkSync(removed.filePath);
+      } catch {
+        // 忽略已缺失文件的删除异常
+      }
+    }
+    await onStateChange();
+    return getAppState();
+  });
+
   ipcMain.handle('clear-history', async () => {
     store.clearHistory();
     await onStateChange();
     return getAppState();
+  });
+}
+
+function registerTemplateHandlers(ipcMain, store, getAppState, onSettingsChanged, onStateChange) {
+  ipcMain.handle('apply-template', async (_, templateId) => {
+    const prev = store.getSettings();
+    const next = store.applyTemplate(templateId);
+    if (!next) return { ok: false, message: '未找到指定排版模板' };
+    onSettingsChanged(prev, next);
+    await onStateChange();
+    return { ok: true, state: await getAppState() };
+  });
+
+  ipcMain.handle('save-custom-template', async (_, payload = {}) => {
+    try {
+      const created = store.saveCustomTemplate(payload);
+      await onStateChange();
+      return { ok: true, template: created, state: await getAppState() };
+    } catch (err) {
+      return { ok: false, message: err.message || '保存模板失败' };
+    }
+  });
+
+  ipcMain.handle('delete-custom-template', async (_, templateId) => {
+    const ok = store.deleteCustomTemplate(templateId);
+    await onStateChange();
+    return { ok, state: await getAppState() };
   });
 }
 
@@ -110,12 +309,16 @@ function registerIpcHandlers({
   store,
   converter,
   getAppState,
+  getDiagnostics,
+  getMainWindow,
   onSettingsChanged,
-  onStateChange
+  onStateChange,
+  onBeforeClipboardWrite
 }) {
-  const { ipcMain, shell, systemPreferences } = require('electron');
+  const { ipcMain, shell, systemPreferences, dialog } = require('electron');
 
   ipcMain.handle('get-state', () => getAppState());
+  ipcMain.handle('get-diagnostics', () => getDiagnostics());
 
   ipcMain.handle('update-settings', async (_, patch) => {
     const prev = store.getSettings();
@@ -125,8 +328,18 @@ function registerIpcHandlers({
     return getAppState();
   });
 
-  registerConversionHandlers(ipcMain, converter);
-  registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange);
+  ipcMain.handle('reset-settings', async () => {
+    const prev = store.getSettings();
+    const next = store.resetSettings();
+    onSettingsChanged(prev, next);
+    await onStateChange();
+    return getAppState();
+  });
+
+  registerConversionHandlers(ipcMain, store, converter, getMainWindow);
+  registerDialogHandlers(ipcMain, dialog, getMainWindow);
+  registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange, onBeforeClipboardWrite);
+  registerTemplateHandlers(ipcMain, store, getAppState, onSettingsChanged, onStateChange);
   registerAccessibilityHandlers(ipcMain, systemPreferences, onStateChange);
 }
 

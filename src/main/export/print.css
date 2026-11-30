@@ -1,3 +1,9 @@
+/* ==========================================================================
+ * 样式模块：秒贴长文智能转档软件 V1.0 离线排版与打印样式表
+ * 功能说明：支持清新阅读、商务公文、学术笔记、极简黑白四套动态主题变量，
+ *           适配移动端窄页版式与标准 A4 宽页版式，支持自动目录、水印层与分页防截断。
+ * ========================================================================== */
+
 * {
   box-sizing: border-box;
   -webkit-print-color-adjust: exact;
@@ -9,23 +15,40 @@ html, body {
   padding: 0;
   background: #ffffff;
   color: #1f2937;
-  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: var(--body-size);
-  line-height: var(--body-leading);
+  font-family: var(--font-body, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-size: var(--body-size, 13.5px);
+  line-height: var(--body-leading, 1.76);
   word-break: break-word;
   overflow-wrap: anywhere;
 }
 
+body.is-preview {
+  padding: 18px 20px 28px;
+}
+
 .page-shell {
+  position: relative;
   width: 100%;
+  z-index: 1;
+}
+
+.doc-custom-header {
+  font-size: 10.5px;
+  color: #64748b;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+  border-bottom: 1px dashed #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .doc-header {
-  background: linear-gradient(135deg, #f3fbf7 0%, #f8fafc 100%);
-  border: 1px solid #d9efe3;
+  background: var(--header-bg, linear-gradient(135deg, #f3fbf7 0%, #f8fafc 100%));
+  border: 1px solid var(--header-border, #d9efe3);
   border-radius: 12px;
-  padding: var(--header-pad);
-  margin-bottom: 18px;
+  padding: var(--header-pad, 14px 16px);
+  margin-bottom: 16px;
   page-break-inside: avoid;
   break-inside: avoid;
 }
@@ -33,6 +56,7 @@ html, body {
 .doc-badge-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   margin-bottom: 6px;
 }
@@ -41,15 +65,21 @@ html, body {
   display: inline-block;
   font-size: 10.5px;
   font-weight: 600;
-  color: #067a3c;
-  background: #dcfce7;
+  color: var(--accent-dark, #067a3c);
+  background: var(--accent-soft, #dcfce7);
   padding: 2px 8px;
   border-radius: 999px;
 }
 
+.doc-theme-label {
+  font-size: 10px;
+  color: #64748b;
+}
+
 .doc-title {
   margin: 0 0 8px 0;
-  font-size: var(--title-size);
+  font-family: var(--font-heading, inherit);
+  font-size: var(--title-size, 18px);
   line-height: 1.38;
   font-weight: 700;
   color: #111827;
@@ -63,6 +93,50 @@ html, body {
   color: #64748b;
 }
 
+.doc-toc {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid var(--accent, #07c160);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+.doc-toc-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-dark, #067a3c);
+  margin-bottom: 6px;
+}
+
+.doc-toc-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: #334155;
+}
+
+.doc-toc-list li {
+  margin-bottom: 3px;
+}
+
+.doc-toc-list li.toc-lv-2 {
+  margin-left: 10px;
+}
+
+.doc-toc-list li.toc-lv-3,
+.doc-toc-list li.toc-lv-4 {
+  margin-left: 20px;
+  color: #64748b;
+}
+
+.doc-toc-list a {
+  color: inherit;
+  text-decoration: none;
+}
+
 p {
   margin: 0 0 10px 0;
 }
@@ -74,7 +148,8 @@ p {
 }
 
 h1, .md-h1 {
-  font-size: var(--h1-size);
+  font-family: var(--font-heading, inherit);
+  font-size: var(--h1-size, 16px);
   font-weight: 700;
   color: #0f172a;
   margin: 16px 0 8px 0;
@@ -85,7 +160,8 @@ h1, .md-h1 {
 }
 
 h2, .md-h2 {
-  font-size: var(--h2-size);
+  font-family: var(--font-heading, inherit);
+  font-size: var(--h2-size, 15px);
   font-weight: 700;
   color: #1e293b;
   margin: 14px 0 6px 0;
@@ -94,7 +170,7 @@ h2, .md-h2 {
 }
 
 h3, h4, h5, h6, .md-h3, .md-h4 {
-  font-size: var(--body-size);
+  font-size: var(--body-size, 13.5px);
   font-weight: 700;
   color: #334155;
   margin: 12px 0 5px 0;
@@ -115,13 +191,13 @@ blockquote {
   margin: 10px 0;
   padding: 8px 12px;
   background: #f8fafc;
-  border-left: 3px solid #07c160;
+  border-left: 3px solid var(--accent, #07c160);
   color: #475569;
   border-radius: 0 8px 8px 0;
 }
 
 a {
-  color: #067a3c;
+  color: var(--accent-dark, #067a3c);
   text-decoration: underline;
 }
 
@@ -160,7 +236,7 @@ pre {
   border-radius: 8px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: var(--code-size);
+  font-size: var(--code-size, 11.5px);
   line-height: 1.55;
 }
 
@@ -179,6 +255,7 @@ pre code {
 .table-wrap {
   margin: 12px 0;
   width: 100%;
+  overflow-x: auto;
 }
 
 table {
@@ -205,7 +282,7 @@ tr {
 
 th, td {
   border: 1px solid #dbe4ee;
-  padding: var(--cell-pad);
+  padding: var(--cell-pad, 6px 7px);
   vertical-align: top;
   text-align: left;
   word-break: break-word;
@@ -213,8 +290,8 @@ th, td {
 }
 
 th {
-  background: #ecfdf3;
-  color: #065f46;
+  background: var(--table-head-bg, #ecfdf3);
+  color: var(--table-head-text, #065f46);
   font-weight: 700;
 }
 
@@ -225,7 +302,7 @@ tbody tr:nth-child(even) td {
 img {
   display: block;
   max-width: 100%;
-  max-height: var(--img-max-h);
+  max-height: var(--img-max-h, 520px);
   width: auto;
   height: auto;
   margin: 10px auto;
@@ -273,15 +350,15 @@ figcaption {
 
 .turn-card {
   border-radius: 10px;
-  padding: var(--card-pad);
+  padding: var(--card-pad, 11px 13px);
   border: 1px solid #e5e7eb;
   background: #ffffff;
 }
 
 .turn-card.role-user {
-  background: #f4fcf7;
-  border-color: #c8edd8;
-  border-left: 3.5px solid #07c160;
+  background: var(--accent-soft, #f4fcf7);
+  border-color: var(--header-border, #c8edd8);
+  border-left: 3.5px solid var(--accent, #07c160);
 }
 
 .turn-card.role-ai {
@@ -316,11 +393,200 @@ figcaption {
   color: #0f172a;
 }
 
-.role-user .speaker-badge { color: #067a3c; }
+.role-user .speaker-badge { color: var(--accent-dark, #067a3c); }
 .role-ai .speaker-badge { color: #1d4ed8; }
 .role-third .speaker-badge { color: #b45309; }
 
 .turn-time {
   font-size: 10.5px;
   color: #94a3b8;
+}
+
+.doc-footer-stamp {
+  margin-top: 22px;
+  padding-top: 10px;
+  border-top: 1px solid #e5e7eb;
+  font-size: 10.5px;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.watermark-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 99;
+  opacity: 0.14;
+  background-repeat: repeat;
+  background-position: 0 0;
+}
+
+.preview-empty {
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #94a3b8;
+  gap: 8px;
+  padding: 28px;
+}
+
+.preview-empty-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.preview-empty-desc {
+  font-size: 12px;
+  max-width: 280px;
+  line-height: 1.6;
+}
+
+/* ---------- 扩展排版：高亮、删除线、待办清单、离线公式与脚注 ---------- */
+mark {
+  background: #fef08a;
+  color: #111827;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+del {
+  color: #94a3b8;
+  text-decoration: line-through;
+}
+
+.task-list {
+  list-style: none;
+  padding-left: 4px;
+  margin: 8px 0 12px 0;
+}
+
+.task-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.task-box {
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+  border-radius: 4px;
+  border: 1.5px solid #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: #ffffff;
+}
+
+.task-box.checked {
+  background: var(--accent, #007aff);
+  border-color: var(--accent, #007aff);
+  color: #ffffff;
+}
+
+.task-done .task-text {
+  color: #64748b;
+  text-decoration: line-through;
+}
+
+.math-block {
+  margin: 12px 0;
+  padding: 12px 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  text-align: center;
+  font-family: "Times New Roman", "Songti SC", Georgia, serif;
+  font-size: 1.08em;
+  line-height: 1.8;
+  color: #0f172a;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+.math-inline {
+  font-family: "Times New Roman", "Songti SC", Georgia, serif;
+  padding: 0 2px;
+  color: #0f172a;
+}
+
+.math-text {
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-style: normal;
+}
+
+.math-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 3px;
+  font-size: 0.9em;
+  line-height: 1.15;
+}
+
+.math-num {
+  border-bottom: 1px solid #1e293b;
+  padding: 0 4px 1px;
+}
+
+.math-den {
+  padding: 1px 4px 0;
+}
+
+.math-sqrt {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.math-radicand {
+  border-top: 1px solid #1e293b;
+  padding: 0 3px;
+}
+
+.fn-ref a {
+  text-decoration: none;
+  font-size: 0.85em;
+  color: var(--accent-dark, #0056b3);
+  margin-left: 1px;
+}
+
+.footnotes {
+  margin-top: 20px;
+  padding-top: 10px;
+  border-top: 1px dashed #cbd5e1;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.footnotes-title {
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 6px;
+}
+
+.footnotes ol {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.redact-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  padding: 1px 7px;
+  border-radius: 999px;
 }

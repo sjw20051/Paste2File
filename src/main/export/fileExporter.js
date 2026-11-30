@@ -1,15 +1,48 @@
+/**
+ * 模块名称：五大格式文件导出、精细 PDF 控制与批量合订本调度引擎
+ * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
+ * 功能说明：负责将多模态内容（含隐私脱敏预处理）导出为 PDF、原生 Word (.docx)、
+ *           独立离线 HTML、标准 Markdown (.md) 或防乱码 TXT 文件，并支持多文件逐个批量转档
+ *           与“合并为单份带总目录合订本”两种调度模式。
+ */
+
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { APP_NAME, PDF_PAGE_PROFILES } = require('../config');
-const { buildSmartFilename, formatTxtContent } = require('../parser/filename');
+const {
+  APP_NAME,
+  PDF_PAGE_PROFILES,
+  SUPPORTED_IMPORT_EXTENSIONS,
+  SUPPORTED_IMAGE_EXTENSIONS,
+  resolvePdfMargins
+} = require('../config');
+const {
+  buildConfiguredFilename,
+  escapeHtml,
+  formatTxtContent
+} = require('../parser/filename');
 const { stripHtmlTags, shouldUseRichHtml, sanitizeRichHtml } = require('../parser/htmlSanitizer');
+const { htmlToMarkdown, buildMarkdownDocument } = require('../parser/htmlToMarkdown');
+const { redactPayload } = require('../parser/redactor');
 const {
   buildTextDocumentHtml,
   buildRichDocumentHtml,
   buildImageDocumentHtml
 } = require('./htmlBuilder');
+const { buildDocxBuffer } = require('./docxBuilder');
 const { inlineExternalImages } = require('./imageInliner');
+
+const MAX_BATCH_FILE_BYTES = 15 * 1024 * 1024;
+const MAX_LOCAL_IMAGE_BYTES = 10 * 1024 * 1024;
+
+const IMAGE_EXT_TO_MIME = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp'
+};
 
 function allocateUniquePath(dir, fileName) {
   const parsed = path.parse(fileName);
@@ -43,19 +76,26 @@ function cleanupOldFiles(outputDir, retentionDays) {
   return removed;
 }
 
-async function printHtmlToPdf(html, filePath, pdfStyle) {
+/**
+ * 离屏渲染矢量 PDF（支持竖向/横向页面、三档边距与页码居中/居右/隐藏控制）
+ */
+async function printHtmlToPdf(html, filePath, options = {}) {
   const { BrowserWindow } = require('electron');
-  const profile = PDF_PAGE_PROFILES[pdfStyle === 'a4' ? 'a4' : 'mobile'];
+  const pdfStyle = options.pdfStyle === 'a4' ? 'a4' : 'mobile';
+  const landscape = options.pdfOrientation === 'landscape';
+  const profile = PDF_PAGE_PROFILES[pdfStyle];
+  const margins = resolvePdfMargins(pdfStyle, options.pdfMargin);
+  const pageNumberMode = options.pdfPageNumber || 'center';
+
   const tmpDir = path.join(path.dirname(filePath), '.tmp');
   fs.mkdirSync(tmpDir, { recursive: true });
 
-  // 通过本地临时 HTML 加载而非 data URL，避免超长文档触碰 Chromium URL 长度上限
   const tmpHtml = path.join(tmpDir, `render_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.html`);
   await fs.promises.writeFile(tmpHtml, html, 'utf8');
 
   const offscreenWin = new BrowserWindow({
     show: false,
-    width: profile.windowWidth,
+    width: landscape ? profile.landscapeWidth : profile.windowWidth,
     height: 900,
     webPreferences: {
       javascript: false,
@@ -65,17 +105,30 @@ async function printHtmlToPdf(html, filePath, pdfStyle) {
     }
   });
 
+  const safeHeader = escapeHtml(String(options.headerText || '').trim().slice(0, 40));
+  const headerTemplate = safeHeader
+    ? `<div style="width:100%;text-align:center;font-size:8.5px;color:#94a3b8;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">${safeHeader}</div>`
+    : '<div></div>';
+
+  const footerAlign = pageNumberMode === 'right' ? 'right' : 'center';
+  const footerPad = pageNumberMode === 'right' ? 'padding-right:22px;' : '';
+  const footerTemplate = pageNumberMode === 'none'
+    ? '<div></div>'
+    : `<div style="width:100%;text-align:${footerAlign};${footerPad}font-size:9px;color:#94a3b8;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">第 <span class="pageNumber"></span> / <span class="totalPages"></span> 页 · ${APP_NAME}</div>`;
+
+  const displayHeaderFooter = Boolean(safeHeader) || pageNumberMode !== 'none';
+
   try {
     await offscreenWin.loadFile(tmpHtml);
     const pdfBuffer = await offscreenWin.webContents.printToPDF({
       printBackground: true,
       preferCSSPageSize: false,
       pageSize: profile.pageSize,
-      margins: profile.margins,
-      displayHeaderFooter: true,
-      headerTemplate: '<div></div>',
-      footerTemplate:
-        `<div style="width:100%;text-align:center;font-size:9px;color:#94a3b8;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">第 <span class="pageNumber"></span> / <span class="totalPages"></span> 页 · ${APP_NAME}</div>`
+      landscape,
+      margins,
+      displayHeaderFooter,
+      headerTemplate,
+      footerTemplate
     });
     await fs.promises.writeFile(filePath, pdfBuffer);
     return fs.promises.stat(filePath);
@@ -85,14 +138,66 @@ async function printHtmlToPdf(html, filePath, pdfStyle) {
   }
 }
 
-async function exportTxtFile(text, outputDir, now = new Date()) {
+async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date()) {
+  const text = String(payload.text || '');
+  const rawHtml = String(payload.html || '');
+  const images = Array.isArray(payload.images) ? payload.images.filter(Boolean) : [];
+  const preserveRichFormat = options.preserveRichFormat !== false;
+  const renderOptions = {
+    ...options,
+    pdfStyle: options.pdfStyle === 'a4' ? 'a4' : 'mobile',
+    detectDialogue: options.detectDialogue !== false,
+    createdAt: now,
+    standaloneHtml: ext === 'html'
+  };
+
+  if (!text.trim() && !rawHtml.trim() && images.length > 0) {
+    const { title, fileName } = buildConfiguredFilename('', ext, options, now, options.overrideTitle || '图片文档');
+    const html = buildImageDocumentHtml(images, { ...renderOptions, title: options.overrideTitle || title });
+    return { html, title: options.overrideTitle || title, fileName, mode: 'image' };
+  }
+
+  if (preserveRichFormat && shouldUseRichHtml(rawHtml, text)) {
+    const cleaned = sanitizeRichHtml(rawHtml);
+    if (cleaned) {
+      const inlined = await inlineExternalImages(cleaned);
+      const plainSource = text.trim() || stripHtmlTags(inlined);
+      const { title, fileName } = buildConfiguredFilename(
+        options.overrideTitle || plainSource,
+        ext,
+        options,
+        now,
+        '图文表格文档'
+      );
+      const html = buildRichDocumentHtml(inlined, {
+        ...renderOptions,
+        title: options.overrideTitle || title,
+        plainText: plainSource,
+        extraImages: images
+      });
+      return { html, title: options.overrideTitle || title, fileName, mode: 'rich-html' };
+    }
+  }
+
+  const effectiveText = text.trim() ? text : stripHtmlTags(rawHtml);
+  const { title, fileName } = buildConfiguredFilename(options.overrideTitle || effectiveText, ext, options, now);
+  const html = buildTextDocumentHtml(effectiveText, {
+    ...renderOptions,
+    title: options.overrideTitle || title,
+    extraImages: images
+  });
+  const mode = html.includes('class="dialogue-list"') ? 'dialogue' : 'markdown';
+  return { html, title: options.overrideTitle || title, fileName, mode };
+}
+
+async function exportTxtFile(text, outputDir, now = new Date(), options = {}) {
   fs.mkdirSync(outputDir, { recursive: true });
-  const { title, fileName } = buildSmartFilename(text, 'txt', now);
+  const { title, fileName } = buildConfiguredFilename(options.overrideTitle || text, 'txt', options, now);
   const filePath = allocateUniquePath(outputDir, fileName);
   await fs.promises.writeFile(filePath, formatTxtContent(text), 'utf8');
   const stat = await fs.promises.stat(filePath);
   return {
-    title,
+    title: options.overrideTitle || title,
     fileName: path.basename(filePath),
     filePath,
     format: 'txt',
@@ -101,76 +206,316 @@ async function exportTxtFile(text, outputDir, now = new Date()) {
   };
 }
 
-async function savePdfDocument({ html, title, fileName, outputDir, pdfStyle, mode }) {
+async function exportMarkdownFile(payload, outputDir, options = {}, now = new Date()) {
+  fs.mkdirSync(outputDir, { recursive: true });
+  const mdDoc = buildMarkdownDocument(payload, { ...options, title: options.overrideTitle, createdAt: now });
+  const { fileName } = buildConfiguredFilename(mdDoc.title, 'md', options, now);
   const filePath = allocateUniquePath(outputDir, fileName);
-  const stat = await printHtmlToPdf(html, filePath, pdfStyle);
+  await fs.promises.writeFile(filePath, mdDoc.content, 'utf8');
+  const stat = await fs.promises.stat(filePath);
   return {
-    title,
+    title: mdDoc.title,
     fileName: path.basename(filePath),
     filePath,
-    format: 'pdf',
-    pdfStyle,
-    mode,
+    format: 'md',
+    mode: mdDoc.mode,
+    sizeBytes: stat.size
+  };
+}
+
+async function exportDocxFile(payload, outputDir, options = {}, now = new Date()) {
+  fs.mkdirSync(outputDir, { recursive: true });
+  const built = buildDocxBuffer(payload, { ...options, title: options.overrideTitle, createdAt: now });
+  const { fileName } = buildConfiguredFilename(built.title, 'docx', options, now);
+  const filePath = allocateUniquePath(outputDir, fileName);
+  await fs.promises.writeFile(filePath, built.buffer);
+  const stat = await fs.promises.stat(filePath);
+  return {
+    title: built.title,
+    fileName: path.basename(filePath),
+    filePath,
+    format: 'docx',
+    pdfStyle: 'a4',
+    theme: options.theme || 'fresh',
+    mode: built.mode,
+    sizeBytes: stat.size
+  };
+}
+
+async function exportHtmlFile(payload, outputDir, options = {}, now = new Date()) {
+  fs.mkdirSync(outputDir, { recursive: true });
+  const prepared = await prepareDocumentMarkup(payload, 'html', options, now);
+  const filePath = allocateUniquePath(outputDir, prepared.fileName);
+  await fs.promises.writeFile(filePath, prepared.html, 'utf8');
+  const stat = await fs.promises.stat(filePath);
+  return {
+    title: prepared.title,
+    fileName: path.basename(filePath),
+    filePath,
+    format: 'html',
+    pdfStyle: options.pdfStyle === 'a4' ? 'a4' : 'mobile',
+    theme: options.theme || 'fresh',
+    mode: prepared.mode,
     sizeBytes: stat.size
   };
 }
 
 async function exportPdfFile(payload, outputDir, options = {}, now = new Date()) {
   fs.mkdirSync(outputDir, { recursive: true });
+  const prepared = await prepareDocumentMarkup(payload, 'pdf', options, now);
+  const filePath = allocateUniquePath(outputDir, prepared.fileName);
+  const stat = await printHtmlToPdf(prepared.html, filePath, options);
+  return {
+    title: prepared.title,
+    fileName: path.basename(filePath),
+    filePath,
+    format: 'pdf',
+    pdfStyle: options.pdfStyle === 'a4' ? 'a4' : 'mobile',
+    theme: options.theme || 'fresh',
+    mode: prepared.mode,
+    sizeBytes: stat.size
+  };
+}
 
-  const text = String(payload.text || '');
-  const rawHtml = String(payload.html || '');
-  const images = Array.isArray(payload.images) ? payload.images.filter(Boolean) : [];
-  const pdfStyle = options.pdfStyle === 'a4' ? 'a4' : 'mobile';
-  const detectDialogue = options.detectDialogue !== false;
-  const preserveRichFormat = options.preserveRichFormat !== false;
+/**
+ * 统一单次内容导出调度入口（自动执行隐私脱敏预处理后分发至五大格式引擎）
+ */
+async function exportContent(rawPayload, outputDir, settings, now = new Date()) {
+  const baseInput = typeof rawPayload === 'string' ? { text: rawPayload } : (rawPayload || {});
+  const redacted = redactPayload(baseInput, settings);
+  const input = redacted.payload;
+  const effectiveSettings = {
+    ...settings,
+    _redactHitCount: redacted.applied ? redacted.hitCount : 0
+  };
 
-  if (!text.trim() && !rawHtml.trim() && images.length > 0) {
-    const { title, fileName } = buildSmartFilename('', 'pdf', now, '图片文档');
-    const html = buildImageDocumentHtml(images, { title, pdfStyle, createdAt: now });
-    return savePdfDocument({ html, title, fileName, outputDir, pdfStyle, mode: 'image' });
+  let res;
+  if (settings.format === 'txt') {
+    const plain = String(input.text || '').trim() || stripHtmlTags(input.html || '').trim();
+    res = await exportTxtFile(plain, outputDir, now, effectiveSettings);
+  } else if (settings.format === 'md') {
+    res = await exportMarkdownFile(input, outputDir, effectiveSettings, now);
+  } else if (settings.format === 'docx') {
+    res = await exportDocxFile(input, outputDir, effectiveSettings, now);
+  } else if (settings.format === 'html') {
+    res = await exportHtmlFile(input, outputDir, effectiveSettings, now);
+  } else {
+    res = await exportPdfFile(input, outputDir, effectiveSettings, now);
   }
 
-  if (preserveRichFormat && shouldUseRichHtml(rawHtml, text)) {
-    const cleaned = sanitizeRichHtml(rawHtml);
-    if (cleaned) {
-      const inlined = await inlineExternalImages(cleaned);
-      const plainSource = text.trim() || stripHtmlTags(inlined);
-      const { title, fileName } = buildSmartFilename(plainSource, 'pdf', now, '图文表格文档');
-      const html = buildRichDocumentHtml(inlined, {
-        title,
-        plainText: plainSource,
-        pdfStyle,
-        extraImages: images,
-        createdAt: now
-      });
-      return savePdfDocument({ html, title, fileName, outputDir, pdfStyle, mode: 'rich-html' });
+  return {
+    ...res,
+    redactHitCount: redacted.applied ? redacted.hitCount : 0
+  };
+}
+
+async function readLocalDocumentFile(filePath) {
+  const ext = path.extname(String(filePath || '')).toLowerCase();
+  if (!SUPPORTED_IMPORT_EXTENSIONS.includes(ext)) {
+    throw new Error(`不支持的文件类型：${ext || '无扩展名'}`);
+  }
+  const stat = await fs.promises.stat(filePath);
+  if (!stat.isFile()) throw new Error('目标路径不是常规文件');
+  if (stat.size === 0) throw new Error('文件内容为空');
+  if (stat.size > MAX_BATCH_FILE_BYTES) throw new Error('单文件体积超过 15 MB 上限');
+
+  const raw = await fs.promises.readFile(filePath, 'utf8');
+  const isHtml = ext === '.html' || ext === '.htm';
+  return {
+    sourcePath: filePath,
+    sourceName: path.basename(filePath),
+    ext,
+    sizeBytes: stat.size,
+    text: isHtml ? stripHtmlTags(raw).trim() : raw,
+    html: isHtml ? raw : '',
+    images: []
+  };
+}
+
+/**
+ * 读取本地图片文件为带图注的 Data URI 对象（供拖拽入窗使用）
+ */
+async function readLocalImageFile(filePath) {
+  const ext = path.extname(String(filePath || '')).toLowerCase();
+  if (!SUPPORTED_IMAGE_EXTENSIONS.includes(ext)) {
+    throw new Error(`不支持的图片格式：${ext || '无扩展名'}`);
+  }
+  const stat = await fs.promises.stat(filePath);
+  if (!stat.isFile() || stat.size === 0) throw new Error('图片文件无效');
+  if (stat.size > MAX_LOCAL_IMAGE_BYTES) throw new Error('单张图片体积超过 10 MB 上限');
+
+  const buf = await fs.promises.readFile(filePath);
+  const mime = IMAGE_EXT_TO_MIME[ext] || 'image/png';
+  return {
+    src: `data:${mime};base64,${buf.toString('base64')}`,
+    caption: path.parse(filePath).name
+  };
+}
+
+/**
+ * 批量转档模式一：多文件逐个独立输出
+ */
+async function exportBatchFiles(filePaths, outputDir, settings, onProgress = null) {
+  const list = Array.isArray(filePaths) ? filePaths.filter(Boolean) : [];
+  const results = [];
+  let succeeded = 0;
+  let failed = 0;
+  const startedAt = Date.now();
+
+  for (let index = 0; index < list.length; index += 1) {
+    const sourcePath = list[index];
+    const sourceName = path.basename(sourcePath);
+    const itemStart = Date.now();
+    if (typeof onProgress === 'function') {
+      onProgress({ current: index + 1, total: list.length, sourceName, status: 'processing' });
+    }
+
+    try {
+      const payload = await readLocalDocumentFile(sourcePath);
+      const generated = await exportContent(payload, outputDir, settings, new Date());
+      succeeded += 1;
+      const entry = {
+        ok: true,
+        sourcePath,
+        sourceName,
+        fileName: generated.fileName,
+        filePath: generated.filePath,
+        format: generated.format,
+        mode: generated.mode,
+        sizeBytes: generated.sizeBytes,
+        charCount: String(payload.text || '').replace(/\s/g, '').length,
+        durationMs: Date.now() - itemStart
+      };
+      results.push(entry);
+      if (typeof onProgress === 'function') {
+        onProgress({ current: index + 1, total: list.length, sourceName, status: 'done', entry });
+      }
+    } catch (err) {
+      failed += 1;
+      const entry = {
+        ok: false,
+        sourcePath,
+        sourceName,
+        error: err.message || '转换失败',
+        durationMs: Date.now() - itemStart
+      };
+      results.push(entry);
+      if (typeof onProgress === 'function') {
+        onProgress({ current: index + 1, total: list.length, sourceName, status: 'error', entry });
+      }
     }
   }
 
-  const { title, fileName } = buildSmartFilename(text, 'pdf', now);
-  const html = buildTextDocumentHtml(text, {
-    title,
-    pdfStyle,
-    detectDialogue,
-    extraImages: images,
-    createdAt: now
-  });
-  return savePdfDocument({ html, title, fileName, outputDir, pdfStyle, mode: 'markdown' });
+  return {
+    mergeMode: false,
+    total: list.length,
+    succeeded,
+    failed,
+    durationMs: Date.now() - startedAt,
+    results
+  };
 }
 
-async function exportContent(payload, outputDir, settings, now = new Date()) {
-  const input = typeof payload === 'string' ? { text: payload } : (payload || {});
-  if (settings.format === 'txt') {
-    const plain = String(input.text || '').trim() || stripHtmlTags(input.html || '').trim();
-    return exportTxtFile(plain, outputDir, now);
+/**
+ * 批量转档模式二：合订本合并导出（按序整合多份本地文档为一份带章节标题与总目录的完整文件）
+ */
+async function exportMergedBatch(filePaths, outputDir, settings, options = {}, onProgress = null) {
+  const list = Array.isArray(filePaths) ? filePaths.filter(Boolean) : [];
+  const startedAt = Date.now();
+  const chapters = [];
+  const failedItems = [];
+  let totalChars = 0;
+
+  for (let index = 0; index < list.length; index += 1) {
+    const sourcePath = list[index];
+    const sourceName = path.basename(sourcePath);
+    if (typeof onProgress === 'function') {
+      onProgress({ current: index + 1, total: list.length, sourceName, status: 'processing' });
+    }
+
+    try {
+      const doc = await readLocalDocumentFile(sourcePath);
+      const chapterTitle = path.parse(sourceName).name;
+      const chapterBody = doc.html ? htmlToMarkdown(doc.html) : String(doc.text || '').trim();
+      totalChars += chapterBody.replace(/\s/g, '').length;
+      chapters.push(`## 第 ${chapters.length + 1} 章 · ${chapterTitle}\n\n${chapterBody}`);
+      if (typeof onProgress === 'function') {
+        onProgress({ current: index + 1, total: list.length, sourceName, status: 'done' });
+      }
+    } catch (err) {
+      failedItems.push({
+        ok: false,
+        sourcePath,
+        sourceName,
+        error: err.message || '读取失败',
+        durationMs: 0
+      });
+      if (typeof onProgress === 'function') {
+        onProgress({ current: index + 1, total: list.length, sourceName, status: 'error' });
+      }
+    }
   }
-  return exportPdfFile(input, outputDir, settings, now);
+
+  if (chapters.length === 0) {
+    return {
+      mergeMode: true,
+      total: list.length,
+      succeeded: 0,
+      failed: failedItems.length,
+      durationMs: Date.now() - startedAt,
+      results: failedItems
+    };
+  }
+
+  const mergeTitle = String(options.mergeTitle || '').trim() || `文档合订本（共${chapters.length}篇）`;
+  const mergedMarkdown = chapters.join('\n\n---\n\n');
+  const generated = await exportContent(
+    { text: mergedMarkdown, html: '', images: [] },
+    outputDir,
+    {
+      ...settings,
+      includeToc: true,
+      detectDialogue: false,
+      overrideTitle: mergeTitle
+    },
+    new Date()
+  );
+
+  const mergedEntry = {
+    ok: true,
+    sourcePath: list.join(' ; '),
+    sourceName: `合订本（合并 ${chapters.length} 个文件）`,
+    fileName: generated.fileName,
+    filePath: generated.filePath,
+    format: generated.format,
+    mode: generated.mode,
+    sizeBytes: generated.sizeBytes,
+    charCount: totalChars,
+    durationMs: Date.now() - startedAt
+  };
+
+  return {
+    mergeMode: true,
+    total: list.length,
+    succeeded: chapters.length,
+    failed: failedItems.length,
+    durationMs: Date.now() - startedAt,
+    mergedFile: mergedEntry,
+    results: [mergedEntry, ...failedItems]
+  };
 }
 
 module.exports = {
+  allocateUniquePath,
   exportTxtFile,
+  exportMarkdownFile,
+  exportDocxFile,
+  exportHtmlFile,
   exportPdfFile,
   exportContent,
+  readLocalDocumentFile,
+  readLocalImageFile,
+  exportBatchFiles,
+  exportMergedBatch,
   cleanupOldFiles
 };
