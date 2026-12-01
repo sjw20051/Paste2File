@@ -169,12 +169,12 @@ function handleSettingsChange(prev, next) {
 function createMainWindow() {
   const iconPath = path.join(__dirname, '..', '..', 'assets', 'icon.png');
   const winOptions = {
-    width: 1140,
+    width: 1180,
     height: 780,
-    minWidth: 940,
+    minWidth: 960,
     minHeight: 650,
     title: APP_DISPLAY_TITLE,
-    backgroundColor: isMac ? '#00000000' : (nativeTheme.shouldUseDarkColors ? '#161618' : '#f5f5f7'),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f1014' : '#f3f4f6',
     show: false,
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
@@ -187,9 +187,7 @@ function createMainWindow() {
 
   if (isMac) {
     winOptions.titleBarStyle = 'hiddenInset';
-    winOptions.trafficLightPosition = { x: 16, y: 16 };
-    winOptions.vibrancy = 'sidebar';
-    winOptions.visualEffectState = 'followWindow';
+    winOptions.trafficLightPosition = { x: 14, y: 15 };
   }
 
   const win = new BrowserWindow(winOptions);

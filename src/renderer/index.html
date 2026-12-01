@@ -7,558 +7,658 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- ==================== 左侧毛玻璃极简导航栏 ==================== -->
-    <aside class="sidebar">
-      <div class="traffic-clearance" aria-hidden="true"></div>
+  <div class="app-frame">
+    <!-- ==================== 顶部通栏极简命令条 ==================== -->
+    <header class="top-chrome">
+      <div class="chrome-left">
+        <div class="traffic-spacer" aria-hidden="true"></div>
+        <div class="workspace-pill" id="workspacePill" title="秒贴长文智能转档软件 V1.0">
+          <span class="workspace-logo" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 28 28" fill="none">
+              <defs>
+                <linearGradient id="mtTopGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#6D28D9"/>
+                  <stop offset="52%" stop-color="#EC4899"/>
+                  <stop offset="100%" stop-color="#3B82F6"/>
+                </linearGradient>
+              </defs>
+              <rect x="1" y="1" width="26" height="26" rx="7" fill="url(#mtTopGrad)"/>
+              <path d="M8.8 7H16.2L19.8 10.6V20C19.8 20.7 19.2 21.2 18.5 21.2H8.8C8.1 21.2 7.5 20.7 7.5 20V8.2C7.5 7.5 8.1 7 8.8 7Z" fill="#FFFFFF"/>
+              <path d="M16.2 7V10.6H19.8L16.2 7Z" fill="#E9D5FF"/>
+              <path d="M10.4 13.6H16.2M10.4 16.5H13.6" stroke="#5B21B6" stroke-width="1.7" stroke-linecap="round"/>
+              <path d="M16.5 15.8L15 18.3H16.6L15.8 20.3L18.4 17.5H16.8L17.4 15.8H16.5Z" fill="#DB2777"/>
+            </svg>
+          </span>
+          <span id="brandShortName" class="workspace-name">秒贴</span>
+          <span id="brandVersionTag" class="workspace-ver">V1.0</span>
+          <span id="brandAppName" class="sr-only">秒贴长文智能转档软件</span>
+        </div>
+      </div>
 
-      <div class="sidebar-brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 28 28" fill="none">
+      <!-- 居中命令检索胶囊 -->
+      <button id="btnOpenCommandPalette" class="command-search-pill" type="button" title="打开全局快捷指令与搜索 (⌘K)">
+        <svg class="cmd-search-icon" viewBox="0 0 16 16" fill="none">
+          <circle cx="7.2" cy="7.2" r="4.6" stroke="currentColor" stroke-width="1.4"/>
+          <path d="M10.8 10.8L13.8 13.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        <span class="cmd-search-placeholder">搜索指令、模板或历史记录…</span>
+        <kbd class="cmd-kbd" id="cmdKbdHint">⌘K</kbd>
+        <span class="cmd-sparkle" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
             <defs>
-              <linearGradient id="mtGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#1D4ED8"/>
-                <stop offset="55%" stop-color="#0A84FF"/>
-                <stop offset="100%" stop-color="#38BDF8"/>
+              <linearGradient id="sparkGrad" x1="2" y1="2" x2="14" y2="14" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#7C3AED"/>
+                <stop offset="55%" stop-color="#EC4899"/>
+                <stop offset="100%" stop-color="#3B82F6"/>
               </linearGradient>
             </defs>
-            <rect x="1" y="1" width="26" height="26" rx="7" fill="url(#mtGrad)"/>
-            <path d="M8.5 6.8H16.2L20 10.6V20.2C20 20.9 19.4 21.5 18.7 21.5H8.5C7.8 21.5 7.2 20.9 7.2 20.2V8.1C7.2 7.4 7.8 6.8 8.5 6.8Z" fill="#FFFFFF"/>
-            <path d="M16.2 6.8V10.6H20L16.2 6.8Z" fill="#BFDBFE"/>
-            <path d="M10.2 13.5H16.4M10.2 16.5H13.8" stroke="#007AFF" stroke-width="1.7" stroke-linecap="round"/>
-            <path d="M16.5 15.8L14.9 18.4H16.6L15.7 20.5L18.5 17.5H16.8L17.5 15.8H16.5Z" fill="#007AFF"/>
+            <path d="M8 1.5L9.5 6.5L14.5 8L9.5 9.5L8 14.5L6.5 9.5L1.5 8L6.5 6.5L8 1.5Z" fill="url(#sparkGrad)"/>
           </svg>
+        </span>
+      </button>
+
+      <!-- 右侧全局状态与黑底主按钮 -->
+      <div class="chrome-right">
+        <label class="redact-pill-toggle" title="在预览与全部 6 种导出格式前自动打码手机号、邮箱、身份证与密钥">
+          <input type="checkbox" id="chkQuickRedact" />
+          <span class="redact-dot"></span>
+          <span id="quickRedactLabel">隐私脱敏</span>
+        </label>
+
+        <span id="accessibilityOkBadge" class="auto-paste-pill hidden" title="系统辅助功能权限已开启">自动粘贴</span>
+
+        <button id="btnConvertClipboard" class="chrome-primary-btn" type="button" title="一键将剪贴板长文转档为文件">
+          <span>+ 转剪贴板</span>
+          <span id="hotkeyBadge" class="chrome-kbd">⌘⇧V</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== 主体：左侧纯黑图标轨 + 右侧圆角白画布 ==================== -->
+    <div class="shell-body">
+      <!-- 最左侧 58px 纯黑全局导航轨 -->
+      <aside class="global-rail" aria-label="主导航">
+        <nav class="rail-nav" role="tablist">
+          <button class="nav-btn active" data-tab="workspace" type="button" title="工作台">
+            <span class="rail-icon-box">
+              <svg class="rail-svg" viewBox="0 0 20 20" fill="none">
+                <rect x="3.2" y="3.6" width="13.6" height="12.8" rx="2.2" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M10 3.6V16.4" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </span>
+            <span class="rail-label">工作台</span>
+          </button>
+
+          <button class="nav-btn" data-tab="templates" type="button" title="排版与脱敏">
+            <span class="rail-icon-box">
+              <svg class="rail-svg" viewBox="0 0 20 20" fill="none">
+                <path d="M4 6H16M4 10H16M4 14H10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                <circle cx="14.5" cy="14" r="2.1" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </span>
+            <span class="rail-label">排版</span>
+          </button>
+
+          <button class="nav-btn" data-tab="batch" type="button" title="批量合订">
+            <span class="rail-icon-box">
+              <svg class="rail-svg" viewBox="0 0 20 20" fill="none">
+                <rect x="3.5" y="5" width="10.2" height="11.5" rx="1.8" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M7 2.8H14.8C15.7 2.8 16.4 3.5 16.4 4.4V13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+              <span id="batchCount" class="rail-badge is-zero">0</span>
+            </span>
+            <span class="rail-label">批量</span>
+          </button>
+
+          <button class="nav-btn" data-tab="history" type="button" title="历史记录">
+            <span class="rail-icon-box">
+              <svg class="rail-svg" viewBox="0 0 20 20" fill="none">
+                <circle cx="10" cy="10" r="6.6" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M10 6.5V10.3L12.7 11.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+              <span id="historyCount" class="rail-badge is-zero">0</span>
+            </span>
+            <span class="rail-label">历史</span>
+          </button>
+
+          <button class="nav-btn" data-tab="system" type="button" title="设置与关于">
+            <span class="rail-icon-box">
+              <svg class="rail-svg" viewBox="0 0 20 20" fill="none">
+                <circle cx="10" cy="10" r="2.5" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M10 3.2V5M10 15V16.8M3.2 10H5M15 10H16.8M5.2 5.2L6.5 6.5M13.5 13.5L14.8 14.8M14.8 5.2L13.5 6.5M6.5 13.5L5.2 14.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="rail-label">设置</span>
+          </button>
+        </nav>
+
+        <div class="rail-footer">
+          <button id="btnQuickThemeCycle" class="rail-util-btn" type="button" title="切换外观主题（自动 / 浅色 / 深色）">
+            <svg class="rail-svg" viewBox="0 0 20 20" fill="none">
+              <circle cx="10" cy="10" r="3.4" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M10 3V4.6M10 15.4V17M3 10H4.6M15.4 10H17M5 5L6.2 6.2M13.8 13.8L15 15M15 5L13.8 6.2M6.2 13.8L5 15" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span id="railThemeLabel" class="rail-label">自动</span>
+          </button>
         </div>
-        <div class="brand-meta">
-          <div class="brand-title-line">
-            <span id="brandShortName" class="brand-short">秒贴</span>
-            <span id="brandVersionTag" class="brand-ver">V1.0</span>
+      </aside>
+
+      <!-- 右侧主工作区圆角白卡片容器 -->
+      <main class="workspace-card">
+        <!-- 主画布顶栏 -->
+        <div class="stage-header">
+          <div class="stage-header-left">
+            <h1 id="stageHeading" class="stage-title">工作台</h1>
+            <span id="activeProfileBadge" class="profile-chip">PDF · 移动版 · 晴空苹果蓝</span>
           </div>
-          <span id="brandAppName" class="brand-full">秒贴长文智能转档软件</span>
-        </div>
-      </div>
 
-      <nav class="nav-menu" role="tablist" aria-label="主导航">
-        <button class="nav-btn active" data-tab="workspace" type="button">
-          <svg class="nav-svg" viewBox="0 0 20 20" fill="none"><path d="M3.5 4.5C3.5 3.95 3.95 3.5 4.5 3.5H15.5C16.05 3.5 16.5 3.95 16.5 4.5V15.5C16.5 16.05 16.05 16.5 15.5 16.5H4.5C3.95 16.5 3.5 16.05 3.5 15.5V4.5Z" stroke="currentColor" stroke-width="1.4"/><path d="M10 3.5V16.5" stroke="currentColor" stroke-width="1.4"/></svg>
-          <span>工作台</span>
-        </button>
-        <button class="nav-btn" data-tab="templates" type="button">
-          <svg class="nav-svg" viewBox="0 0 20 20" fill="none"><path d="M4 6H16M4 10H16M4 14H10.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="14.5" cy="14" r="2" stroke="currentColor" stroke-width="1.4"/></svg>
-          <span>排版与脱敏</span>
-        </button>
-        <button class="nav-btn" data-tab="batch" type="button">
-          <svg class="nav-svg" viewBox="0 0 20 20" fill="none"><rect x="3.5" y="4.5" width="10.5" height="12" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M7 2.5H15C15.83 2.5 16.5 3.17 16.5 4V13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-          <span>批量合订</span>
-          <span id="batchCount" class="nav-num">0</span>
-        </button>
-        <button class="nav-btn" data-tab="history" type="button">
-          <svg class="nav-svg" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="6.8" stroke="currentColor" stroke-width="1.4"/><path d="M10 6.4V10.2L12.6 11.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-          <span>历史记录</span>
-          <span id="historyCount" class="nav-num">0</span>
-        </button>
-        <button class="nav-btn" data-tab="system" type="button">
-          <svg class="nav-svg" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="2.4" stroke="currentColor" stroke-width="1.4"/><path d="M10 3.2V5M10 15V16.8M3.2 10H5M15 10H16.8M5.2 5.2L6.5 6.5M13.5 13.5L14.8 14.8M14.8 5.2L13.5 6.5M6.5 13.5L5.2 14.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-          <span>设置与关于</span>
-        </button>
-      </nav>
-
-      <div class="sidebar-bottom">
-        <button id="btnConvertClipboard" class="sidebar-primary-btn" type="button">
-          <span>立即转档剪贴板</span>
-          <span id="hotkeyBadge" class="shortcut-hint">⌘⇧V</span>
-        </button>
-
-        <div class="appearance-row" id="appearanceSegment" role="group" aria-label="外观模式">
-          <button data-value="system" class="mode-seg active" type="button">自动</button>
-          <button data-value="light" class="mode-seg" type="button">浅色</button>
-          <button data-value="dark" class="mode-seg" type="button">深色</button>
-        </div>
-      </div>
-    </aside>
-
-    <!-- ==================== 右侧通栏无框内容区 ==================== -->
-    <div class="main-column">
-      <!-- 顶部原生单行工具栏 -->
-      <header class="window-toolbar">
-        <div class="toolbar-left">
-          <h1 id="stageHeading" class="toolbar-title">工作台</h1>
-          <span id="activeProfileBadge" class="toolbar-subtitle">PDF · 移动版 · 晴空苹果蓝</span>
+          <div class="stage-header-right">
+            <div class="appearance-seg" id="appearanceSegment" role="group" aria-label="外观模式">
+              <button data-value="system" class="mode-seg active" type="button">自动</button>
+              <button data-value="light" class="mode-seg" type="button">浅色</button>
+              <button data-value="dark" class="mode-seg" type="button">深色</button>
+            </div>
+          </div>
         </div>
 
-        <div class="toolbar-right">
-          <label class="toolbar-toggle" title="在预览与全部格式导出前自动打码手机号、邮箱、身份证与密钥">
-            <input type="checkbox" id="chkQuickRedact" />
-            <span class="toggle-indicator"></span>
-            <span id="quickRedactLabel">隐私脱敏</span>
-          </label>
-          <span id="accessibilityOkBadge" class="toolbar-ok hidden" title="系统辅助功能权限已开启">自动粘贴</span>
+        <!-- 异常/权限提示条（仅需要时出现） -->
+        <div id="shortcutAlert" class="notice-strip notice-error hidden">
+          <span>快捷键未生效：<span id="shortcutAlertText"></span></span>
         </div>
-      </header>
 
-      <!-- 异常/权限提示条（仅在需要时出现，平时完全隐藏） -->
-      <div id="shortcutAlert" class="notice-strip notice-error hidden">
-        <span>快捷键未生效：<span id="shortcutAlertText"></span></span>
-      </div>
-
-      <div id="accessibilityBanner" class="notice-strip notice-warn hidden">
-        <span>macOS 当前为手动粘贴模式（转档后按 Command + V 粘贴），开启系统辅助功能可全自动粘贴。</span>
-        <div class="notice-actions">
-          <button id="btnOpenAccessibility" class="link-action" type="button">去开启权限</button>
-          <button id="btnRefreshAccessibility" class="link-action" type="button">刷新状态</button>
+        <div id="accessibilityBanner" class="notice-strip notice-warn hidden">
+          <span>macOS 当前为手动粘贴模式（转档后按 Command + V 粘贴），开启系统辅助功能可全自动粘贴。</span>
+          <div class="notice-actions">
+            <button id="btnOpenAccessibility" class="link-action" type="button">去开启权限</button>
+            <button id="btnRefreshAccessibility" class="link-action" type="button">刷新状态</button>
+          </div>
         </div>
-      </div>
 
-      <!-- ==================== 视图 1：通栏双屏工作台 ==================== -->
-      <section id="tab-workspace" class="view-panel view-workspace active">
-        <div class="split-canvas" id="splitCanvas">
-          <!-- 左半屏：无边框纯净编辑画布 -->
-          <div class="editor-column" id="editorColumn">
-            <div class="pane-toolbar">
-              <div class="pane-actions">
-                <button id="btnReadClipboard" class="flat-btn" type="button">读取剪贴板</button>
-                <button id="btnImportFile" class="flat-btn" type="button">导入</button>
-                <button id="btnImportImages" class="flat-btn" type="button">插图</button>
-                <div class="insert-menu-wrap" id="insertMenuWrap">
-                  <button id="btnInsertSnippet" class="flat-btn" type="button" aria-haspopup="true" aria-expanded="false">+ 插入</button>
-                  <div id="insertMenuPopover" class="insert-popover hidden" role="menu">
-                    <button type="button" class="popover-item" data-snippet="table"><span>数据表格</span><kbd>Table</kbd></button>
-                    <button type="button" class="popover-item" data-snippet="code"><span>代码块</span><kbd>```</kbd></button>
-                    <button type="button" class="popover-item" data-snippet="formula"><span>数学 / 化学公式</span><kbd>$$</kbd></button>
-                    <button type="button" class="popover-item" data-snippet="task"><span>待办任务清单</span><kbd>[ ]</kbd></button>
-                    <button type="button" class="popover-item" data-snippet="footnote"><span>脚注引用</span><kbd>[^1]</kbd></button>
-                    <button type="button" class="popover-item" data-snippet="divider"><span>章节分割线</span><kbd>---</kbd></button>
+        <!-- ==================== 视图 1：通栏双屏文档工作台 ==================== -->
+        <section id="tab-workspace" class="view-panel view-workspace active">
+          <div class="split-canvas" id="splitCanvas">
+            <!-- 左半屏：极简编辑画布 -->
+            <div class="editor-column" id="editorColumn">
+              <div class="pane-toolbar">
+                <div class="pane-actions">
+                  <button id="btnReadClipboard" class="flat-btn" type="button">读取剪贴板</button>
+                  <button id="btnImportFile" class="flat-btn" type="button">导入</button>
+                  <button id="btnImportImages" class="flat-btn" type="button">插图</button>
+                  <div class="insert-menu-wrap" id="insertMenuWrap">
+                    <button id="btnInsertSnippet" class="flat-btn" type="button" aria-haspopup="true" aria-expanded="false">+ 插入</button>
+                    <div id="insertMenuPopover" class="insert-popover hidden" role="menu">
+                      <button type="button" class="popover-item" data-snippet="table"><span>数据表格</span><kbd>Table</kbd></button>
+                      <button type="button" class="popover-item" data-snippet="code"><span>代码块</span><kbd>```</kbd></button>
+                      <button type="button" class="popover-item" data-snippet="formula"><span>数学 / 化学公式</span><kbd>$$</kbd></button>
+                      <button type="button" class="popover-item" data-snippet="task"><span>待办任务清单</span><kbd>[ ]</kbd></button>
+                      <button type="button" class="popover-item" data-snippet="footnote"><span>脚注引用</span><kbd>[^1]</kbd></button>
+                      <button type="button" class="popover-item" data-snippet="divider"><span>章节分割线</span><kbd>---</kbd></button>
+                    </div>
                   </div>
+                  <span class="v-sep"></span>
+                  <select id="selQuickSample" class="inline-select" aria-label="载入示例">
+                    <option value="">示例…</option>
+                    <option value="dialogue">对话与脱敏示例</option>
+                    <option value="report">公式与脚注报告</option>
+                    <option value="table">宽表对比报告</option>
+                  </select>
                 </div>
-                <span class="v-sep"></span>
-                <select id="selQuickSample" class="inline-select" aria-label="载入示例">
-                  <option value="">示例…</option>
-                  <option value="dialogue">对话与脱敏示例</option>
-                  <option value="report">公式与脚注报告</option>
-                  <option value="table">宽表对比报告</option>
-                </select>
-              </div>
-              <button id="btnClearInput" class="flat-btn flat-muted" type="button">清空</button>
-            </div>
-
-            <div id="richStatusBar" class="inline-notice hidden">
-              <span id="richStatusText">已保留网页富文本结构</span>
-              <button id="btnClearRich" class="link-action" type="button">转为纯文本</button>
-            </div>
-
-            <textarea
-              id="playgroundInput"
-              class="raw-editor"
-              placeholder="在此输入或粘贴长文、多轮对话、网页表格或截图&#10;也可直接将 .txt / .md / .html 文件与图片拖入窗口"
-            ></textarea>
-
-            <div id="pastedImagesBar" class="image-strip hidden"></div>
-
-            <div class="editor-footer">
-              <div class="footer-row footer-row-formats">
-                <div class="inline-seg" id="quickFormatSegment">
-                  <button data-value="pdf" class="seg-opt active" type="button">PDF</button>
-                  <button data-value="docx" class="seg-opt" type="button">Word</button>
-                  <button data-value="png" class="seg-opt" type="button">PNG</button>
-                  <button data-value="html" class="seg-opt" type="button">HTML</button>
-                  <button data-value="md" class="seg-opt" type="button">MD</button>
-                  <button data-value="txt" class="seg-opt" type="button">TXT</button>
-                </div>
-                <div class="inline-seg" id="quickStyleSegment">
-                  <button data-value="mobile" class="seg-opt active" type="button">移动</button>
-                  <button data-value="a4" class="seg-opt" type="button">A4</button>
-                </div>
+                <button id="btnClearInput" class="flat-btn flat-muted" type="button">清空</button>
               </div>
 
-              <div class="footer-row footer-row-export">
-                <input
-                  id="inpCustomFileName"
-                  type="text"
-                  class="filename-inline-input"
-                  maxlength="60"
-                  placeholder="自定义文件名（留空则自动智能命名）"
-                  title="临时指定本次导出文件名，无需写扩展名；留空则按智能规则命名"
-                />
-                <div class="export-actions">
-                  <button id="btnPreviewConvert" class="action-btn" type="button" title="生成并直接打开预览">预览</button>
-                  <button id="btnCopyConvert" class="action-btn action-primary" type="button">生成并复制</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 可拖拽分栏细线（双击恢复 50/50） -->
-          <div id="splitResizer" class="split-resizer" role="separator" aria-orientation="vertical" title="左右拖动调节栏宽，双击恢复均分"></div>
-
-          <!-- 右半屏：实时成稿纸张画布 -->
-          <div class="preview-column" id="previewColumn">
-            <div class="pane-toolbar preview-toolbar">
-              <span id="previewTitleHint" class="preview-doc-title">实时成稿预览</span>
-              <div class="preview-toolbar-right">
-                <span id="detectedModeBadge" class="preview-mode-text">等待输入</span>
-                <div class="zoom-seg" id="previewZoomSegment" role="group" aria-label="预览缩放">
-                  <button data-value="fit" class="zoom-opt active" type="button">适应</button>
-                  <button data-value="100" class="zoom-opt" type="button">100%</button>
-                  <button data-value="125" class="zoom-opt" type="button">125%</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="paper-viewport" id="paperViewport">
-              <div class="paper-sheet" id="paperSheet">
-                <iframe
-                  id="livePreviewFrame"
-                  class="preview-frame"
-                  title="实时排版预览"
-                  sandbox=""
-                ></iframe>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 底部极简 30px 原生状态栏 -->
-        <footer class="status-bar">
-          <div class="status-left">
-            <span id="charCounter">0 字</span>
-            <span class="dot-sep">·</span>
-            <span id="metricMedia">0 表 / 0 图</span>
-            <span class="dot-sep">·</span>
-            <span id="metricPages">0 页</span>
-            <span class="dot-sep">·</span>
-            <span id="metricReadTime">0 分钟</span>
-            <span class="dot-sep">·</span>
-            <span id="metricRedact">敏感项 0</span>
-            <span id="draftSavedHint" class="draft-hint hidden">· 草稿已存</span>
-          </div>
-          <div class="status-right">
-            <span>常驻<span id="trayLocationHint">顶部菜单栏</span> · 热键 <strong id="inlineHotkeyText">⌘ ⇧ V</strong></span>
-          </div>
-        </footer>
-      </section>
-
-      <!-- ==================== 视图 2：排版与隐私脱敏（单栏留白滚动） ==================== -->
-      <section id="tab-templates" class="view-panel view-scroll">
-        <div class="sheet-container">
-          <div class="pref-section">
-            <div class="pref-section-head">
-              <h2>场景模板</h2>
-              <div class="inline-form">
-                <input id="inpTemplateName" type="text" class="native-input" maxlength="24" placeholder="存为新模板名称…" />
-                <input id="inpTemplateDesc" type="text" class="native-input input-desc" maxlength="60" placeholder="适用说明（可选）" />
-                <button id="btnSaveTemplate" class="action-btn" type="button">保存当前</button>
-              </div>
-            </div>
-            <div id="templateGrid" class="template-list"></div>
-          </div>
-
-          <div class="pref-section">
-            <h2 class="section-label">视觉主题</h2>
-            <div id="themeGrid" class="theme-swatches"></div>
-          </div>
-
-          <div class="pref-section">
-            <h2 class="section-label">版面与输出</h2>
-            <div class="pref-rows">
-              <div class="pref-row">
-                <span class="pref-label">默认输出格式</span>
-                <div class="inline-seg" id="formatSegment">
-                  <button data-value="pdf" class="seg-opt active" type="button">PDF</button>
-                  <button data-value="docx" class="seg-opt" type="button">Word</button>
-                  <button data-value="png" class="seg-opt" type="button">PNG</button>
-                  <button data-value="html" class="seg-opt" type="button">HTML</button>
-                  <button data-value="md" class="seg-opt" type="button">MD</button>
-                  <button data-value="txt" class="seg-opt" type="button">TXT</button>
-                </div>
+              <div id="richStatusBar" class="inline-notice hidden">
+                <span id="richStatusText">已保留网页富文本结构</span>
+                <button id="btnClearRich" class="link-action" type="button">转为纯文本</button>
               </div>
 
-              <div class="pref-row" id="pdfStyleRow">
-                <span class="pref-label">页面规格、方向与边距</span>
-                <div class="row-controls">
-                  <div class="inline-seg" id="pdfStyleSegment">
-                    <button data-value="mobile" class="seg-opt active" type="button">移动版</button>
+              <textarea
+                id="playgroundInput"
+                class="raw-editor"
+                placeholder="在此输入或粘贴长文、多轮对话、网页表格或截图&#10;也可直接将 .txt / .md / .html 文件与图片拖入窗口，或按 ⌘K 呼出快捷命令"
+              ></textarea>
+
+              <div id="pastedImagesBar" class="image-strip hidden"></div>
+
+              <div class="editor-footer">
+                <div class="footer-row">
+                  <div class="inline-seg" id="quickFormatSegment">
+                    <button data-value="pdf" class="seg-opt active" type="button">PDF</button>
+                    <button data-value="docx" class="seg-opt" type="button">Word</button>
+                    <button data-value="png" class="seg-opt" type="button">PNG</button>
+                    <button data-value="html" class="seg-opt" type="button">HTML</button>
+                    <button data-value="md" class="seg-opt" type="button">MD</button>
+                    <button data-value="txt" class="seg-opt" type="button">TXT</button>
+                  </div>
+                  <div class="inline-seg" id="quickStyleSegment">
+                    <button data-value="mobile" class="seg-opt active" type="button">移动</button>
                     <button data-value="a4" class="seg-opt" type="button">A4</button>
                   </div>
-                  <select id="selPdfOrientation" class="native-select">
-                    <option value="portrait">竖向</option>
-                    <option value="landscape">横向（宽表）</option>
-                  </select>
-                  <select id="selPdfMargin" class="native-select">
-                    <option value="narrow">紧凑边距</option>
-                    <option value="normal">标准边距</option>
-                    <option value="wide">宽松边距</option>
-                  </select>
-                  <select id="selPdfPageNumber" class="native-select">
-                    <option value="center">页码居中</option>
-                    <option value="right">页码右下</option>
-                    <option value="none">无页码</option>
-                  </select>
+                </div>
+
+                <div class="footer-row">
+                  <input
+                    id="inpCustomFileName"
+                    type="text"
+                    class="filename-inline-input"
+                    maxlength="60"
+                    placeholder="自定义文件名（留空则自动智能命名）"
+                    title="临时指定本次导出文件名，无需写扩展名；留空则按智能规则命名"
+                  />
+                  <div class="export-actions">
+                    <button id="btnPreviewConvert" class="action-btn" type="button" title="生成并直接打开预览">预览</button>
+                    <button id="btnCopyConvert" class="action-btn action-primary" type="button">生成并复制</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 可拖拽分栏细线（双击恢复 50/50） -->
+            <div id="splitResizer" class="split-resizer" role="separator" aria-orientation="vertical" title="左右拖动调节栏宽，双击恢复均分"></div>
+
+            <!-- 右半屏：实时成稿纸张画布 -->
+            <div class="preview-column" id="previewColumn">
+              <div class="pane-toolbar preview-toolbar">
+                <span id="previewTitleHint" class="preview-doc-title">实时成稿预览</span>
+                <div class="preview-toolbar-right">
+                  <span id="detectedModeBadge" class="mode-tag">等待输入</span>
+                  <div class="zoom-seg" id="previewZoomSegment" role="group" aria-label="预览缩放">
+                    <button data-value="fit" class="zoom-opt active" type="button">适应</button>
+                    <button data-value="100" class="zoom-opt" type="button">100%</button>
+                    <button data-value="125" class="zoom-opt" type="button">125%</button>
+                  </div>
                 </div>
               </div>
 
-              <div class="pref-row" id="typographyRow">
-                <span class="pref-label">字号与行距</span>
+              <div class="paper-viewport" id="paperViewport">
+                <div class="paper-sheet" id="paperSheet">
+                  <iframe
+                    id="livePreviewFrame"
+                    class="preview-frame"
+                    title="实时排版预览"
+                    sandbox=""
+                  ></iframe>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部极简 30px 状态栏 -->
+          <footer class="status-bar">
+            <div class="status-left">
+              <span id="charCounter">0 字</span>
+              <span class="dot-sep">·</span>
+              <span id="metricMedia">0 表 / 0 图</span>
+              <span class="dot-sep">·</span>
+              <span id="metricPages">0 页</span>
+              <span class="dot-sep">·</span>
+              <span id="metricReadTime">0 分钟</span>
+              <span class="dot-sep">·</span>
+              <span id="metricRedact">敏感项 0</span>
+              <span id="draftSavedHint" class="draft-hint hidden">· 草稿已存</span>
+            </div>
+            <div class="status-right">
+              <span>常驻<span id="trayLocationHint">顶部菜单栏</span> · 热键 <strong id="inlineHotkeyText">⌘ ⇧ V</strong></span>
+            </div>
+          </footer>
+        </section>
+
+        <!-- ==================== 视图 2：排版与隐私脱敏 ==================== -->
+        <section id="tab-templates" class="view-panel view-scroll surface-board">
+          <div class="board-container">
+            <div class="cu-panel">
+              <div class="cu-panel-head">
+                <h2>场景模板</h2>
+                <div class="inline-form">
+                  <input id="inpTemplateName" type="text" class="native-input" maxlength="24" placeholder="存为新模板名称…" />
+                  <input id="inpTemplateDesc" type="text" class="native-input input-desc" maxlength="60" placeholder="适用说明（可选）" />
+                  <button id="btnSaveTemplate" class="action-btn action-primary" type="button">+ 保存当前</button>
+                </div>
+              </div>
+              <div id="templateGrid" class="template-list"></div>
+            </div>
+
+            <div class="cu-panel">
+              <div class="cu-panel-head">
+                <h2>视觉主题</h2>
+              </div>
+              <div id="themeGrid" class="theme-swatches"></div>
+            </div>
+
+            <div class="cu-panel">
+              <div class="cu-panel-head">
+                <h2>版面与输出</h2>
+              </div>
+              <div class="pref-rows">
+                <div class="pref-row">
+                  <span class="pref-label">默认输出格式</span>
+                  <div class="inline-seg" id="formatSegment">
+                    <button data-value="pdf" class="seg-opt active" type="button">PDF</button>
+                    <button data-value="docx" class="seg-opt" type="button">Word</button>
+                    <button data-value="png" class="seg-opt" type="button">PNG</button>
+                    <button data-value="html" class="seg-opt" type="button">HTML</button>
+                    <button data-value="md" class="seg-opt" type="button">MD</button>
+                    <button data-value="txt" class="seg-opt" type="button">TXT</button>
+                  </div>
+                </div>
+
+                <div class="pref-row" id="pdfStyleRow">
+                  <span class="pref-label">页面规格、方向与边距</span>
+                  <div class="row-controls">
+                    <div class="inline-seg" id="pdfStyleSegment">
+                      <button data-value="mobile" class="seg-opt active" type="button">移动版</button>
+                      <button data-value="a4" class="seg-opt" type="button">A4</button>
+                    </div>
+                    <select id="selPdfOrientation" class="native-select">
+                      <option value="portrait">竖向</option>
+                      <option value="landscape">横向（宽表）</option>
+                    </select>
+                    <select id="selPdfMargin" class="native-select">
+                      <option value="narrow">紧凑边距</option>
+                      <option value="normal">标准边距</option>
+                      <option value="wide">宽松边距</option>
+                    </select>
+                    <select id="selPdfPageNumber" class="native-select">
+                      <option value="center">页码居中</option>
+                      <option value="right">页码右下</option>
+                      <option value="none">无页码</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="pref-row" id="typographyRow">
+                  <span class="pref-label">字号与行距</span>
+                  <div class="row-controls">
+                    <select id="selFontScale" class="native-select">
+                      <option value="small">紧凑字号</option>
+                      <option value="normal">标准字号</option>
+                      <option value="large">大号易读</option>
+                    </select>
+                    <select id="selLineHeight" class="native-select">
+                      <option value="compact">紧凑行距</option>
+                      <option value="normal">标准行距</option>
+                      <option value="relaxed">宽松行距</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="pref-row" id="richFormatRow">
+                  <div class="pref-copy">
+                    <span class="pref-label">保留富文本表格与图片</span>
+                    <span class="pref-hint">网页或表格软件复制时自动还原合并单元格与内嵌图</span>
+                  </div>
+                  <label class="mac-switch"><input type="checkbox" id="chkPreserveRich" checked /><span></span></label>
+                </div>
+
+                <div class="pref-row" id="dialogueRow">
+                  <div class="pref-copy">
+                    <span class="pref-label">自动识别多轮对话</span>
+                    <span class="pref-hint">检测到发言人前缀或聊天时间戳时分角色排版</span>
+                  </div>
+                  <label class="mac-switch"><input type="checkbox" id="chkDetectDialogue" checked /><span></span></label>
+                </div>
+
+                <div class="pref-row" id="tocRow">
+                  <div class="pref-copy">
+                    <span class="pref-label">长文自动生成目录</span>
+                    <span class="pref-hint">检测到 2 个及以上章节标题时在文首插入目录</span>
+                  </div>
+                  <label class="mac-switch"><input type="checkbox" id="chkIncludeToc" checked /><span></span></label>
+                </div>
+
+                <div class="pref-row" id="headerWatermarkRow">
+                  <span class="pref-label">自定义页眉与平铺水印</span>
+                  <div class="row-controls">
+                    <input id="inpHeaderText" type="text" class="native-input" maxlength="40" placeholder="页眉文字（可选）" />
+                    <input id="inpWatermarkText" type="text" class="native-input" maxlength="32" placeholder="水印文字（可选）" />
+                  </div>
+                </div>
+
+                <div class="pref-row">
+                  <span class="pref-label">文件命名规则</span>
+                  <div class="row-controls">
+                    <select id="selFilenamePattern" class="native-select">
+                      <option value="title_time">标题 + 月日时间</option>
+                      <option value="date_title">完整日期 + 标题</option>
+                      <option value="prefix_title">自定义前缀 + 标题</option>
+                    </select>
+                    <input id="inpFilenamePrefix" type="text" class="native-input input-xs" maxlength="12" placeholder="前缀" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="cu-panel">
+              <div class="cu-panel-head">
+                <h2>隐私脱敏</h2>
+              </div>
+              <div class="pref-rows">
+                <div class="pref-row">
+                  <div class="pref-copy">
+                    <span class="pref-label">开启导出与预览自动脱敏</span>
+                    <span class="pref-hint">对全部 6 种导出格式与实时预览即时打码生效</span>
+                  </div>
+                  <label class="mac-switch"><input type="checkbox" id="chkRedactEnabled" /><span></span></label>
+                </div>
+
+                <div class="pref-row pref-row-col">
+                  <span class="pref-label">识别范围</span>
+                  <div class="rule-checks">
+                    <label class="inline-check"><input type="checkbox" id="chkRulePhone" checked /><span>手机号</span></label>
+                    <label class="inline-check"><input type="checkbox" id="chkRuleIdCard" checked /><span>身份证号</span></label>
+                    <label class="inline-check"><input type="checkbox" id="chkRuleEmail" checked /><span>电子邮箱</span></label>
+                    <label class="inline-check"><input type="checkbox" id="chkRuleBankCard" checked /><span>银行卡号</span></label>
+                    <label class="inline-check"><input type="checkbox" id="chkRuleSecretKey" checked /><span>API 密钥</span></label>
+                    <label class="inline-check"><input type="checkbox" id="chkRuleIpv4" /><span>IPv4 地址</span></label>
+                  </div>
+                </div>
+
+                <div class="pref-row pref-row-col">
+                  <div class="pref-copy">
+                    <span class="pref-label">自定义敏感词词典</span>
+                    <span class="pref-hint">每行或逗号分隔；直接写词替换为 •••，写 原词=>替代词 可定向替换</span>
+                  </div>
+                  <textarea id="txtCustomRedactTerms" class="native-textarea" rows="3" placeholder="例如：项目代号X=>【某项目】"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 视图 3：批量与合订本 ==================== -->
+        <section id="tab-batch" class="view-panel view-scroll surface-board">
+          <div class="board-container">
+            <div class="cu-panel">
+              <div class="action-bar-row">
                 <div class="row-controls">
-                  <select id="selFontScale" class="native-select">
-                    <option value="small">紧凑字号</option>
-                    <option value="normal">标准字号</option>
-                    <option value="large">大号易读</option>
-                  </select>
-                  <select id="selLineHeight" class="native-select">
-                    <option value="compact">紧凑行距</option>
-                    <option value="normal">标准行距</option>
-                    <option value="relaxed">宽松行距</option>
-                  </select>
+                  <div class="inline-seg" id="batchModeSegment">
+                    <button data-value="single" class="seg-opt active" type="button">逐个单独输出</button>
+                    <button data-value="merge" class="seg-opt" type="button">合并为单份合订本</button>
+                  </div>
+                  <input id="inpMergeTitle" type="text" class="native-input input-merge hidden" maxlength="40" placeholder="合订本总标题（可选）" />
                 </div>
-              </div>
 
-              <div class="pref-row" id="richFormatRow">
-                <div class="pref-copy">
-                  <span class="pref-label">保留富文本表格与图片</span>
-                  <span class="pref-hint">网页或表格软件复制时自动还原合并单元格与内嵌图</span>
-                </div>
-                <label class="mac-switch"><input type="checkbox" id="chkPreserveRich" checked /><span></span></label>
-              </div>
-
-              <div class="pref-row" id="dialogueRow">
-                <div class="pref-copy">
-                  <span class="pref-label">自动识别多轮对话</span>
-                  <span class="pref-hint">检测到发言人前缀或聊天时间戳时分角色排版</span>
-                </div>
-                <label class="mac-switch"><input type="checkbox" id="chkDetectDialogue" checked /><span></span></label>
-              </div>
-
-              <div class="pref-row" id="tocRow">
-                <div class="pref-copy">
-                  <span class="pref-label">长文自动生成目录</span>
-                  <span class="pref-hint">检测到 2 个及以上章节标题时在文首插入目录</span>
-                </div>
-                <label class="mac-switch"><input type="checkbox" id="chkIncludeToc" checked /><span></span></label>
-              </div>
-
-              <div class="pref-row" id="headerWatermarkRow">
-                <span class="pref-label">自定义页眉与平铺水印</span>
                 <div class="row-controls">
-                  <input id="inpHeaderText" type="text" class="native-input" maxlength="40" placeholder="页眉文字（可选）" />
-                  <input id="inpWatermarkText" type="text" class="native-input" maxlength="32" placeholder="水印文字（可选）" />
+                  <button id="btnSelectBatchFiles" class="action-btn" type="button">+ 添加文件</button>
+                  <button id="btnClearBatchQueue" class="flat-btn flat-muted" type="button">清空</button>
+                  <button id="btnRunBatch" class="action-btn action-primary" type="button">开始转档</button>
                 </div>
               </div>
 
-              <div class="pref-row">
-                <span class="pref-label">文件命名规则</span>
-                <div class="row-controls">
-                  <select id="selFilenamePattern" class="native-select">
-                    <option value="title_time">标题 + 月日时间</option>
-                    <option value="date_title">完整日期 + 标题</option>
-                    <option value="prefix_title">自定义前缀 + 标题</option>
+              <div class="meta-line">
+                <span>当前输出方案：<strong id="batchActiveSpec">PDF · 移动版 · 晴空苹果蓝</strong></span>
+                <span id="batchQueueSummary" class="count-pill">0 个文件</span>
+              </div>
+
+              <div id="batchProgressBox" class="thin-progress hidden">
+                <div class="thin-progress-meta">
+                  <span id="batchProgressText">准备中…</span>
+                  <span id="batchProgressPercent">0%</span>
+                </div>
+                <div class="thin-progress-track"><div id="batchProgressFill" class="thin-progress-fill" style="width:0%"></div></div>
+              </div>
+
+              <div id="batchQueueList" class="clean-list"></div>
+            </div>
+
+            <div id="batchResultCard" class="cu-panel hidden">
+              <div class="cu-panel-head">
+                <div>
+                  <h2>执行结果</h2>
+                  <span id="batchResultSummary" class="pref-hint"></span>
+                </div>
+                <button id="btnOpenOutputFromBatch" class="action-btn" type="button">打开输出目录</button>
+              </div>
+              <div id="batchResultList" class="clean-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 视图 4：历史记录与统计 ==================== -->
+        <section id="tab-history" class="view-panel view-scroll surface-board">
+          <div class="board-container">
+            <div class="cu-panel summary-panel">
+              <div class="summary-strip">
+                <div class="summary-item"><span class="summary-k">累计转档</span><strong id="statTotalCount" class="summary-v">0</strong></div>
+                <div class="summary-sep"></div>
+                <div class="summary-item"><span class="summary-k">累计字数</span><strong id="statTotalChars" class="summary-v">0</strong></div>
+                <div class="summary-sep"></div>
+                <div class="summary-item"><span class="summary-k">目录现存</span><strong id="statDiskFiles" class="summary-v">0 个</strong><span id="statDiskBytes" class="summary-sub">0 B</span></div>
+                <div class="summary-sep"></div>
+                <div class="summary-item summary-wide"><span class="summary-k">格式分布</span><span id="statFormatSplit" class="summary-sub">PDF 0 · Word 0 · PNG 0 · HTML 0 · MD 0 · TXT 0</span></div>
+              </div>
+            </div>
+
+            <div class="cu-panel">
+              <div class="action-bar-row">
+                <input id="inpHistorySearch" type="text" class="native-input search-grow" placeholder="搜索文件名、标题或摘要…" />
+                <div class="inline-seg" id="historyFormatFilter">
+                  <button data-value="all" class="seg-opt active" type="button">全部</button>
+                  <button data-value="pdf" class="seg-opt" type="button">PDF</button>
+                  <button data-value="docx" class="seg-opt" type="button">Word</button>
+                  <button data-value="png" class="seg-opt" type="button">PNG</button>
+                  <button data-value="html" class="seg-opt" type="button">HTML</button>
+                  <button data-value="md" class="seg-opt" type="button">MD</button>
+                  <button data-value="txt" class="seg-opt" type="button">TXT</button>
+                </div>
+                <button id="btnOpenDirFromHistory" class="flat-btn" type="button">打开目录</button>
+                <button id="btnClearHistory" class="flat-btn flat-muted" type="button">清空</button>
+              </div>
+
+              <div id="historyList" class="clean-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 视图 5：系统设置与关于 ==================== -->
+        <section id="tab-system" class="view-panel view-scroll surface-board">
+          <div class="board-container">
+            <div class="cu-panel">
+              <div class="cu-panel-head">
+                <h2>热键与系统行为</h2>
+              </div>
+              <div class="pref-rows">
+                <div class="pref-row pref-row-col">
+                  <span class="pref-label">全局转档快捷键</span>
+                  <div id="shortcutOptions" class="shortcut-list"></div>
+                </div>
+
+                <div class="pref-row">
+                  <div class="pref-copy">
+                    <span class="pref-label">剪贴板长文守卫</span>
+                    <span class="pref-hint">复制超过阈值长文或网页表格时发送轻量通知，不弹窗打扰</span>
+                  </div>
+                  <div class="row-controls">
+                    <select id="selGuardMinChars" class="native-select">
+                      <option value="200">≥ 200 字</option>
+                      <option value="400">≥ 400 字</option>
+                      <option value="800">≥ 800 字</option>
+                      <option value="1500">≥ 1500 字</option>
+                    </select>
+                    <label class="mac-switch"><input type="checkbox" id="chkClipboardGuard" /><span></span></label>
+                  </div>
+                </div>
+
+                <div class="pref-row">
+                  <div class="pref-copy">
+                    <span class="pref-label">转档后自动粘贴</span>
+                    <span class="pref-hint">关闭后仅将文件写入剪贴板，由你手动粘贴</span>
+                  </div>
+                  <label class="mac-switch"><input type="checkbox" id="chkAutoPaste" checked /><span></span></label>
+                </div>
+
+                <div class="pref-row">
+                  <span class="pref-label">桌面通知提示</span>
+                  <label class="mac-switch"><input type="checkbox" id="chkNotification" checked /><span></span></label>
+                </div>
+
+                <div class="pref-row">
+                  <span class="pref-label">临时文件自动清理周期</span>
+                  <select id="selCleanupDays" class="native-select">
+                    <option value="7">保留最近 7 天</option>
+                    <option value="30">保留最近 30 天</option>
+                    <option value="90">保留最近 90 天</option>
+                    <option value="0">永久保留</option>
                   </select>
-                  <input id="inpFilenamePrefix" type="text" class="native-input input-xs" maxlength="12" placeholder="前缀" />
+                </div>
+
+                <div class="pref-row">
+                  <span class="pref-label">登录系统时自动启动</span>
+                  <label class="mac-switch"><input type="checkbox" id="chkOpenAtLogin" /><span></span></label>
+                </div>
+
+                <div class="pref-row">
+                  <div class="pref-copy">
+                    <span class="pref-label">本地输出目录</span>
+                    <span id="outputDirText" class="pref-hint mono-text">加载中…</span>
+                  </div>
+                  <div class="row-controls">
+                    <button id="btnOpenOutputDir" class="action-btn" type="button">打开目录</button>
+                    <button id="btnResetSettings" class="flat-btn flat-muted" type="button">恢复默认</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="cu-panel">
+              <div class="cu-panel-head">
+                <h2>运行诊断与关于</h2>
+                <button id="btnRefreshDiagnostics" class="action-btn" type="button">重新检测</button>
+              </div>
+
+              <div class="diag-two-col">
+                <div>
+                  <dl id="aboutIdentityList" class="kv-clean"></dl>
+                  <dl id="aboutEnvList" class="kv-clean kv-env"></dl>
+                </div>
+                <div>
+                  <div id="diagChecksList" class="health-list"></div>
+                  <ul id="aboutCapabilities" class="cap-clean"></ul>
                 </div>
               </div>
             </div>
           </div>
+        </section>
+      </main>
+    </div>
+  </div>
 
-          <div class="pref-section">
-            <h2 class="section-label">隐私脱敏</h2>
-            <div class="pref-rows">
-              <div class="pref-row">
-                <div class="pref-copy">
-                  <span class="pref-label">开启导出与预览自动脱敏</span>
-                  <span class="pref-hint">对全部 6 种导出格式与实时预览即时打码生效</span>
-                </div>
-                <label class="mac-switch"><input type="checkbox" id="chkRedactEnabled" /><span></span></label>
-              </div>
-
-              <div class="pref-row pref-row-col">
-                <span class="pref-label">识别范围</span>
-                <div class="rule-checks">
-                  <label class="inline-check"><input type="checkbox" id="chkRulePhone" checked /><span>手机号</span></label>
-                  <label class="inline-check"><input type="checkbox" id="chkRuleIdCard" checked /><span>身份证号</span></label>
-                  <label class="inline-check"><input type="checkbox" id="chkRuleEmail" checked /><span>电子邮箱</span></label>
-                  <label class="inline-check"><input type="checkbox" id="chkRuleBankCard" checked /><span>银行卡号</span></label>
-                  <label class="inline-check"><input type="checkbox" id="chkRuleSecretKey" checked /><span>API 密钥</span></label>
-                  <label class="inline-check"><input type="checkbox" id="chkRuleIpv4" /><span>IPv4 地址</span></label>
-                </div>
-              </div>
-
-              <div class="pref-row pref-row-col">
-                <div class="pref-copy">
-                  <span class="pref-label">自定义敏感词词典</span>
-                  <span class="pref-hint">每行或逗号分隔；直接写词替换为 ***，写 原词=>替代词 可定向替换</span>
-                </div>
-                <textarea id="txtCustomRedactTerms" class="native-textarea" rows="3" placeholder="例如：项目代号X=>【某项目】"></textarea>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================== 视图 3：批量与合订本 ==================== -->
-      <section id="tab-batch" class="view-panel view-scroll">
-        <div class="sheet-container">
-          <div class="action-bar-row">
-            <div class="row-controls">
-              <div class="inline-seg" id="batchModeSegment">
-                <button data-value="single" class="seg-opt active" type="button">逐个单独输出</button>
-                <button data-value="merge" class="seg-opt" type="button">合并为单份合订本</button>
-              </div>
-              <input id="inpMergeTitle" type="text" class="native-input input-merge hidden" maxlength="40" placeholder="合订本总标题（可选）" />
-            </div>
-
-            <div class="row-controls">
-              <button id="btnSelectBatchFiles" class="action-btn" type="button">添加文件…</button>
-              <button id="btnClearBatchQueue" class="flat-btn flat-muted" type="button">清空</button>
-              <button id="btnRunBatch" class="action-btn action-primary" type="button">开始转档</button>
-            </div>
-          </div>
-
-          <div class="meta-line">
-            <span>输出方案：<strong id="batchActiveSpec">PDF · 移动版 · 晴空苹果蓝</strong></span>
-            <span id="batchQueueSummary">0 个文件</span>
-          </div>
-
-          <div id="batchProgressBox" class="thin-progress hidden">
-            <div class="thin-progress-meta">
-              <span id="batchProgressText">准备中…</span>
-              <span id="batchProgressPercent">0%</span>
-            </div>
-            <div class="thin-progress-track"><div id="batchProgressFill" class="thin-progress-fill" style="width:0%"></div></div>
-          </div>
-
-          <div id="batchQueueList" class="clean-list"></div>
-
-          <div id="batchResultCard" class="pref-section result-section hidden">
-            <div class="pref-section-head">
-              <div>
-                <h2>执行结果</h2>
-                <span id="batchResultSummary" class="pref-hint"></span>
-              </div>
-              <button id="btnOpenOutputFromBatch" class="flat-btn" type="button">打开输出目录</button>
-            </div>
-            <div id="batchResultList" class="clean-list"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================== 视图 4：历史记录与简明统计 ==================== -->
-      <section id="tab-history" class="view-panel view-scroll">
-        <div class="sheet-container">
-          <div class="summary-strip">
-            <div class="summary-item"><span class="summary-k">累计转档</span><strong id="statTotalCount" class="summary-v">0</strong></div>
-            <div class="summary-sep"></div>
-            <div class="summary-item"><span class="summary-k">累计字数</span><strong id="statTotalChars" class="summary-v">0</strong></div>
-            <div class="summary-sep"></div>
-            <div class="summary-item"><span class="summary-k">目录现存</span><strong id="statDiskFiles" class="summary-v">0 个</strong><span id="statDiskBytes" class="summary-sub">0 B</span></div>
-            <div class="summary-sep"></div>
-            <div class="summary-item summary-wide"><span class="summary-k">格式分布</span><span id="statFormatSplit" class="summary-sub">PDF 0 · Word 0 · PNG 0 · HTML 0 · MD 0 · TXT 0</span></div>
-          </div>
-
-          <div class="action-bar-row">
-            <input id="inpHistorySearch" type="text" class="native-input search-grow" placeholder="搜索文件名、标题或摘要…" />
-            <div class="inline-seg" id="historyFormatFilter">
-              <button data-value="all" class="seg-opt active" type="button">全部</button>
-              <button data-value="pdf" class="seg-opt" type="button">PDF</button>
-              <button data-value="docx" class="seg-opt" type="button">Word</button>
-              <button data-value="png" class="seg-opt" type="button">PNG</button>
-              <button data-value="html" class="seg-opt" type="button">HTML</button>
-              <button data-value="md" class="seg-opt" type="button">MD</button>
-              <button data-value="txt" class="seg-opt" type="button">TXT</button>
-            </div>
-            <button id="btnOpenDirFromHistory" class="flat-btn" type="button">打开目录</button>
-            <button id="btnClearHistory" class="flat-btn flat-muted" type="button">清空</button>
-          </div>
-
-          <div id="historyList" class="clean-list"></div>
-        </div>
-      </section>
-
-      <!-- ==================== 视图 5：系统设置与关于 ==================== -->
-      <section id="tab-system" class="view-panel view-scroll">
-        <div class="sheet-container">
-          <div class="pref-section">
-            <h2 class="section-label">热键与系统行为</h2>
-            <div class="pref-rows">
-              <div class="pref-row pref-row-col">
-                <span class="pref-label">全局转档快捷键</span>
-                <div id="shortcutOptions" class="shortcut-list"></div>
-              </div>
-
-              <div class="pref-row">
-                <div class="pref-copy">
-                  <span class="pref-label">剪贴板长文守卫</span>
-                  <span class="pref-hint">复制超过阈值长文或网页表格时发送轻量通知，不弹窗打扰</span>
-                </div>
-                <div class="row-controls">
-                  <select id="selGuardMinChars" class="native-select">
-                    <option value="200">≥ 200 字</option>
-                    <option value="400">≥ 400 字</option>
-                    <option value="800">≥ 800 字</option>
-                    <option value="1500">≥ 1500 字</option>
-                  </select>
-                  <label class="mac-switch"><input type="checkbox" id="chkClipboardGuard" /><span></span></label>
-                </div>
-              </div>
-
-              <div class="pref-row">
-                <div class="pref-copy">
-                  <span class="pref-label">转档后自动粘贴</span>
-                  <span class="pref-hint">关闭后仅将文件写入剪贴板，由你手动粘贴</span>
-                </div>
-                <label class="mac-switch"><input type="checkbox" id="chkAutoPaste" checked /><span></span></label>
-              </div>
-
-              <div class="pref-row">
-                <span class="pref-label">桌面通知提示</span>
-                <label class="mac-switch"><input type="checkbox" id="chkNotification" checked /><span></span></label>
-              </div>
-
-              <div class="pref-row">
-                <span class="pref-label">临时文件自动清理周期</span>
-                <select id="selCleanupDays" class="native-select">
-                  <option value="7">保留最近 7 天</option>
-                  <option value="30">保留最近 30 天</option>
-                  <option value="90">保留最近 90 天</option>
-                  <option value="0">永久保留</option>
-                </select>
-              </div>
-
-              <div class="pref-row">
-                <span class="pref-label">登录系统时自动启动</span>
-                <label class="mac-switch"><input type="checkbox" id="chkOpenAtLogin" /><span></span></label>
-              </div>
-
-              <div class="pref-row">
-                <div class="pref-copy">
-                  <span class="pref-label">本地输出目录</span>
-                  <span id="outputDirText" class="pref-hint mono-text">加载中…</span>
-                </div>
-                <div class="row-controls">
-                  <button id="btnOpenOutputDir" class="action-btn" type="button">打开目录</button>
-                  <button id="btnResetSettings" class="flat-btn flat-muted" type="button">恢复默认</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="pref-section">
-            <div class="pref-section-head">
-              <h2>运行诊断与关于</h2>
-              <button id="btnRefreshDiagnostics" class="flat-btn" type="button">重新检测</button>
-            </div>
-
-            <div class="diag-two-col">
-              <div>
-                <dl id="aboutIdentityList" class="kv-clean"></dl>
-                <dl id="aboutEnvList" class="kv-clean kv-env"></dl>
-              </div>
-              <div>
-                <div id="diagChecksList" class="health-list"></div>
-                <ul id="aboutCapabilities" class="cap-clean"></ul>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+  <!-- 全局 ⌘K 命令检索面板 -->
+  <div id="commandPaletteBackdrop" class="cmd-backdrop hidden" aria-hidden="true">
+    <div id="commandPalette" class="cmd-dialog" role="dialog" aria-modal="true" aria-label="快捷命令面板">
+      <div class="cmd-input-row">
+        <svg class="cmd-search-icon" viewBox="0 0 16 16" fill="none">
+          <circle cx="7.2" cy="7.2" r="4.6" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M10.8 10.8L13.8 13.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <input id="inpCommandSearch" type="text" class="cmd-input" placeholder="输入关键词搜索命令、导出格式、排版模板或历史文档…" autocomplete="off" />
+        <kbd class="cmd-esc">ESC</kbd>
+      </div>
+      <div id="commandList" class="cmd-list"></div>
+      <div class="cmd-footer">
+        <span>↑↓ 选择</span>
+        <span>↵ 执行</span>
+        <span>ESC 关闭</span>
+      </div>
     </div>
   </div>
 

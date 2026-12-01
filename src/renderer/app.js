@@ -65,7 +65,9 @@ const TAB_TITLES = {
 const ELEMENT_IDS = [
   'brandShortName', 'brandAppName', 'brandVersionTag', 'stageHeading',
   'activeProfileBadge', 'hotkeyBadge', 'inlineHotkeyText', 'trayLocationHint',
-  'appearanceSegment', 'chkQuickRedact', 'quickRedactLabel',
+  'appearanceSegment', 'btnQuickThemeCycle', 'railThemeLabel',
+  'btnOpenCommandPalette', 'cmdKbdHint', 'commandPaletteBackdrop', 'inpCommandSearch', 'commandList',
+  'chkQuickRedact', 'quickRedactLabel',
   'shortcutAlert', 'shortcutAlertText', 'accessibilityBanner', 'accessibilityOkBadge',
   'btnConvertClipboard', 'btnOpenAccessibility', 'btnRefreshAccessibility',
   'btnReadClipboard', 'btnImportFile', 'btnImportImages', 'btnInsertSnippet',
@@ -372,9 +374,14 @@ function renderState(state) {
   els.batchActiveSpec.textContent = profileSummary;
 
   els.chkQuickRedact.checked = Boolean(settings.redactEnabled);
-  const toggleEl = els.chkQuickRedact.closest('.toolbar-toggle');
+  const toggleEl = els.chkQuickRedact.closest('.redact-pill-toggle');
   if (toggleEl) toggleEl.classList.toggle('active', Boolean(settings.redactEnabled));
   els.quickRedactLabel.textContent = settings.redactEnabled ? '隐私脱敏已开' : '隐私脱敏';
+  if (els.cmdKbdHint) els.cmdKbdHint.textContent = state.isMac ? '⌘K' : 'Ctrl K';
+  if (els.railThemeLabel) {
+    const themeLabelMap = { system: '自动', light: '浅色', dark: '深色' };
+    els.railThemeLabel.textContent = themeLabelMap[settings.appearance] || '自动';
+  }
 
   els.shortcutAlert.classList.toggle('hidden', !state.shortcutError);
   if (state.shortcutError) {
@@ -746,6 +753,204 @@ function bindBatchControls() {
   });
 }
 
+let cmdItemsFiltered = [];
+let cmdActiveIndex = 0;
+
+function buildCommandCatalog() {
+  const items = [
+    { group: '快捷操作', title: '立即转档剪贴板内容', sub: latestState?.shortcutLabel || '⌘⇧V', run: () => els.btnConvertClipboard.click() },
+    {
+      group: '快捷操作',
+      title: latestState?.settings?.redactEnabled ? '关闭隐私敏感信息脱敏' : '开启隐私敏感信息脱敏',
+      sub: '隐私保护',
+      run: () => saveSetting({ redactEnabled: !latestState?.settings?.redactEnabled })
+    },
+    { group: '快捷操作', title: '切换到：工作台', sub: '导航', run: () => switchTab('workspace') },
+    { group: '快捷操作', title: '切换到：排版与脱敏', sub: '导航', run: () => switchTab('templates') },
+    { group: '快捷操作', title: '切换到：批量合订', sub: '导航', run: () => switchTab('batch') },
+    { group: '快捷操作', title: '切换到：历史记录', sub: '导航', run: () => switchTab('history') },
+    { group: '快捷操作', title: '切换到：设置与关于', sub: '导航', run: () => switchTab('system') },
+    { group: '快捷操作', title: '切换外观：浅色模式', sub: '外观', run: () => saveSetting({ appearance: 'light' }, true) },
+    { group: '快捷操作', title: '切换外观：深色模式', sub: '外观', run: () => saveSetting({ appearance: 'dark' }, true) },
+    { group: '快捷操作', title: '切换外观：跟随系统', sub: '外观', run: () => saveSetting({ appearance: 'system' }, true) },
+    { group: '输出格式', title: '切换格式为 PDF 文档 (.pdf)', sub: 'PDF', run: () => saveSetting({ format: 'pdf' }, true) },
+    { group: '输出格式', title: '切换格式为原生 Word (.docx)', sub: 'Word', run: () => saveSetting({ format: 'docx' }, true) },
+    { group: '输出格式', title: '切换格式为高清长图 PNG (.png)', sub: 'PNG', run: () => saveSetting({ format: 'png' }, true) },
+    { group: '输出格式', title: '切换格式为离线网页 (.html)', sub: 'HTML', run: () => saveSetting({ format: 'html' }, true) },
+    { group: '输出格式', title: '切换格式为标准 Markdown (.md)', sub: 'MD', run: () => saveSetting({ format: 'md' }, true) },
+    { group: '输出格式', title: '切换格式为纯文本 (.txt)', sub: 'TXT', run: () => saveSetting({ format: 'txt' }, true) }
+  ];
+
+  (latestState?.templates || []).forEach((tpl) => {
+    items.push({
+      group: '场景模板',
+      title: `套用模板：${tpl.name}`,
+      sub: tpl.badge || '模板',
+      run: async () => {
+        const res = await bridge.applyTemplate(tpl.id);
+        if (res.ok && res.state) {
+          renderState(res.state);
+          showToast('success', `已套用模板：${tpl.name}`);
+        }
+      }
+    });
+  });
+
+  (latestState?.history || []).slice(0, 8).forEach((entry) => {
+    items.push({
+      group: '最近历史',
+      title: entry.fileName || entry.title || '历史文档',
+      sub: entry.sourceSnapshot ? '载入编辑' : (entry.format || '').toUpperCase(),
+      run: () => {
+        if (entry.sourceSnapshot && (entry.sourceSnapshot.text || entry.sourceSnapshot.html)) {
+          resetPlayground(entry.sourceSnapshot.text || '', entry.sourceSnapshot.html || '', [], entry.sourceSnapshot.customFileName || '');
+          switchTab('workspace');
+          showToast('success', `已载入「${entry.title || entry.fileName}」继续编辑`);
+        } else if (entry.exists) {
+          bridge.openFile(entry.filePath);
+        }
+      }
+    });
+  });
+
+  return items;
+}
+
+function renderCommandList(keyword = '') {
+  if (!els.commandList) return;
+  const q = String(keyword || '').trim().toLowerCase();
+  const catalog = buildCommandCatalog();
+  cmdItemsFiltered = q
+    ? catalog.filter((item) => `${item.title} ${item.sub} ${item.group}`.toLowerCase().includes(q))
+    : catalog;
+  cmdActiveIndex = Math.min(cmdActiveIndex, Math.max(0, cmdItemsFiltered.length - 1));
+  els.commandList.innerHTML = '';
+
+  if (cmdItemsFiltered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = '没有匹配的快捷指令或记录';
+    els.commandList.appendChild(empty);
+    return;
+  }
+
+  let lastGroup = '';
+  cmdItemsFiltered.forEach((item, index) => {
+    if (item.group !== lastGroup) {
+      lastGroup = item.group;
+      const heading = document.createElement('div');
+      heading.className = 'cmd-group-title';
+      heading.textContent = item.group;
+      els.commandList.appendChild(heading);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cmd-item ${index === cmdActiveIndex ? 'active' : ''}`;
+    btn.dataset.cmdIndex = String(index);
+    const t = document.createElement('span');
+    t.className = 'cmd-item-title';
+    t.textContent = item.title;
+    const s = document.createElement('span');
+    s.className = 'cmd-item-sub';
+    s.textContent = item.sub;
+    btn.append(t, s);
+    btn.addEventListener('mouseenter', () => {
+      cmdActiveIndex = index;
+      updateCommandHighlight();
+    });
+    btn.addEventListener('click', () => executeCommandAt(index));
+    els.commandList.appendChild(btn);
+  });
+}
+
+function updateCommandHighlight() {
+  if (!els.commandList) return;
+  els.commandList.querySelectorAll('.cmd-item').forEach((node) => {
+    const active = Number(node.dataset.cmdIndex) === cmdActiveIndex;
+    node.classList.toggle('active', active);
+    if (active) node.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function openCommandPalette() {
+  if (!els.commandPaletteBackdrop || !els.inpCommandSearch) return;
+  cmdActiveIndex = 0;
+  els.inpCommandSearch.value = '';
+  renderCommandList('');
+  els.commandPaletteBackdrop.classList.remove('hidden');
+  els.commandPaletteBackdrop.setAttribute('aria-hidden', 'false');
+  setTimeout(() => els.inpCommandSearch.focus(), 20);
+}
+
+function closeCommandPalette() {
+  if (!els.commandPaletteBackdrop) return;
+  els.commandPaletteBackdrop.classList.add('hidden');
+  els.commandPaletteBackdrop.setAttribute('aria-hidden', 'true');
+}
+
+function executeCommandAt(index) {
+  const target = cmdItemsFiltered[index];
+  closeCommandPalette();
+  if (target && typeof target.run === 'function') {
+    target.run();
+  }
+}
+
+function bindCommandPalette() {
+  if (els.btnOpenCommandPalette) {
+    els.btnOpenCommandPalette.addEventListener('click', openCommandPalette);
+  }
+  if (els.commandPaletteBackdrop) {
+    els.commandPaletteBackdrop.addEventListener('click', (e) => {
+      if (e.target === els.commandPaletteBackdrop) closeCommandPalette();
+    });
+  }
+  if (els.inpCommandSearch) {
+    els.inpCommandSearch.addEventListener('input', (e) => {
+      cmdActiveIndex = 0;
+      renderCommandList(e.target.value);
+    });
+    els.inpCommandSearch.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (cmdItemsFiltered.length) {
+          cmdActiveIndex = (cmdActiveIndex + 1) % cmdItemsFiltered.length;
+          updateCommandHighlight();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (cmdItemsFiltered.length) {
+          cmdActiveIndex = (cmdActiveIndex - 1 + cmdItemsFiltered.length) % cmdItemsFiltered.length;
+          updateCommandHighlight();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        executeCommandAt(cmdActiveIndex);
+      }
+    });
+  }
+  if (els.btnQuickThemeCycle) {
+    els.btnQuickThemeCycle.addEventListener('click', () => {
+      const order = ['system', 'light', 'dark'];
+      const cur = latestState?.settings?.appearance || 'system';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      saveSetting({ appearance: next }, true);
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (els.commandPaletteBackdrop && !els.commandPaletteBackdrop.classList.contains('hidden')) {
+        closeCommandPalette();
+      } else {
+        openCommandPalette();
+      }
+    } else if (e.key === 'Escape' && els.commandPaletteBackdrop && !els.commandPaletteBackdrop.classList.contains('hidden')) {
+      closeCommandPalette();
+    }
+  });
+}
+
 function bindEvents() {
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -755,6 +960,7 @@ function bindEvents() {
   bindBatchControls();
   bindDragAndDrop();
   bindSplitResizer();
+  bindCommandPalette();
 
   // 隐形快捷插入语法菜单
   const closeInsertPopover = () => {

@@ -229,6 +229,7 @@ window.DesktopViews = (() => {
 
   function renderBatchQueue(els, files, handlers) {
     els.batchCount.textContent = String(files.length);
+    els.batchCount.classList.toggle('is-zero', files.length === 0);
     els.batchQueueSummary.textContent = `${files.length} 个文件`;
     els.batchQueueList.innerHTML = '';
 
@@ -355,6 +356,7 @@ window.DesktopViews = (() => {
 
   function renderHistory(els, history, filter, handlers) {
     els.historyCount.textContent = String(history.length);
+    els.historyCount.classList.toggle('is-zero', history.length === 0);
     const keyword = String(filter?.keyword || '').trim().toLowerCase();
     const format = filter?.format || 'all';
 
