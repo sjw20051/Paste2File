@@ -187,7 +187,40 @@ window.DesktopViews = (() => {
     });
   }
 
-  function renderThemeGrid(container, themes, activeThemeId, onSelect) {
+  function buildMiniPaperSpecimen(theme) {
+    const paperStyle = {
+      background: theme.paperBg || '#FFFFFF',
+      borderColor: theme.ruleColor || '#E5E7EB',
+      color: theme.ink || '#18181B'
+    };
+    const headClass = `specimen-head specimen-${theme.id}`;
+    const headStyle = {
+      borderColor: theme.headerBorder || theme.accent,
+      '--spec-accent': theme.accent,
+      '--spec-ink': theme.ink || '#18181B',
+      '--spec-rule': theme.ruleColor || '#E5E7EB'
+    };
+    return el(
+      'div',
+      { className: 'theme-specimen', style: paperStyle },
+      el(
+        'div',
+        { className: headClass, style: headStyle },
+        el('span', {
+          className: 'specimen-title',
+          textContent: theme.id === 'editorial' || theme.id === 'academic' ? 'Aa 典雅' : (theme.id === 'technical' ? '01_SPEC' : 'Aa 标题'),
+          style: { fontFamily: theme.headingFont || 'inherit', color: theme.ink || '#18181B' }
+        }),
+        el('span', { className: 'specimen-dot', style: { background: theme.accent } })
+      ),
+      el('div', { className: 'specimen-line w-85', style: { background: theme.ink || '#18181B' } }),
+      el('div', { className: 'specimen-line w-65', style: { background: theme.mutedInk || '#6B7280' } }),
+      el('div', { className: 'specimen-bar', style: { background: theme.surfaceBg || '#F3F4F6', borderLeftColor: theme.accent } })
+    );
+  }
+
+  function renderThemeGrid(container, themes, activeThemeId, onSelect, compact = false) {
+    if (!container) return;
     container.innerHTML = '';
     (themes || []).forEach((theme) => {
       container.appendChild(
@@ -195,12 +228,17 @@ window.DesktopViews = (() => {
           'button',
           {
             type: 'button',
-            className: `theme-tile ${theme.id === activeThemeId ? 'active' : ''}`,
+            className: `theme-tile ${compact ? 'theme-tile-compact' : ''} ${theme.id === activeThemeId ? 'active' : ''}`,
             onClick: () => onSelect(theme.id)
           },
-          el('div', { className: 'theme-bar', style: { background: theme.accent } }),
-          el('div', { className: 'theme-name', textContent: theme.name }),
-          el('div', { className: 'theme-sub', textContent: theme.desc.split('，')[0] })
+          buildMiniPaperSpecimen(theme),
+          el(
+            'div',
+            { className: 'theme-meta-row' },
+            el('span', { className: 'theme-name', textContent: theme.name }),
+            theme.tag ? el('span', { className: 'theme-tag', textContent: theme.tag }) : null
+          ),
+          !compact ? el('div', { className: 'theme-sub', textContent: theme.desc.split('，')[0] }) : null
         )
       );
     });

@@ -56,9 +56,7 @@ function serializeTokenVars(options = {}) {
   const leadingObj = LINE_HEIGHT_OPTIONS.find((item) => item.value === options.lineHeight) || LINE_HEIGHT_OPTIONS[1];
   const px = (val) => `${(val * scaleObj.factor).toFixed(2).replace(/\.00$/, '')}px`;
 
-  const headingFont = theme.id === 'academic'
-    ? '"Songti SC", "STSong", "SimSun", Georgia, serif'
-    : 'inherit';
+  const headingFont = theme.headingFont || 'inherit';
 
   const tokens = {
     '--body-size': px(base.body),
@@ -71,11 +69,16 @@ function serializeTokenVars(options = {}) {
     '--card-pad': base.cardPad,
     '--cell-pad': base.cellPad,
     '--img-max-h': base.imgMaxH,
+    '--paper-bg': theme.paperBg || '#FFFFFF',
+    '--doc-ink': theme.ink || '#18181B',
+    '--doc-muted': theme.mutedInk || '#6B7280',
+    '--surface-bg': theme.surfaceBg || '#F8F9FA',
+    '--rule-color': theme.ruleColor || '#E5E7EB',
     '--accent': theme.accent,
     '--accent-dark': theme.accentDark,
     '--accent-soft': theme.accentSoft,
-    '--header-bg': theme.headerBg,
-    '--header-border': theme.headerBorder,
+    '--header-bg': theme.headerBg || theme.paperBg || '#FFFFFF',
+    '--header-border': theme.headerBorder || theme.ruleColor || '#E5E7EB',
     '--table-head-bg': theme.tableHeadBg,
     '--table-head-text': theme.tableHeadText,
     '--font-heading': headingFont
@@ -194,7 +197,7 @@ function wrapPrintDocument({
   <title>${escapeHtml(title)}</title>
   <style>:root { ${rootVars} }\n${PRINT_CSS}</style>
 </head>
-<body${bodyClass}>
+<body${bodyClass} data-doc-theme="${escapeHtml(theme.id)}">
   ${watermarkHtml}
   <div class="page-shell">
     ${customHeaderHtml}

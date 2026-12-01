@@ -26,6 +26,7 @@ let historyFilter = { keyword: '', format: 'all' };
 
 const DRAFT_STORAGE_KEY = 'miaotie_workspace_draft_v1';
 const SPLIT_STORAGE_KEY = 'miaotie_split_ratio_v1';
+const RAIL_PIN_STORAGE_KEY = 'miaotie_rail_pinned_v1';
 
 const MARKDOWN_SNIPPETS = {
   table: {
@@ -64,6 +65,9 @@ const TAB_TITLES = {
 
 const ELEMENT_IDS = [
   'brandShortName', 'brandAppName', 'brandVersionTag', 'stageHeading',
+  'railSlot', 'globalRail', 'railNav', 'btnPinRail',
+  'themePopoverWrap', 'btnQuickThemePicker', 'activeThemeDot', 'quickThemePopover',
+  'popoverThemeCount', 'quickThemeGrid',
   'activeProfileBadge', 'hotkeyBadge', 'inlineHotkeyText', 'trayLocationHint',
   'appearanceSegment', 'btnQuickThemeCycle', 'railThemeLabel',
   'btnOpenCommandPalette', 'cmdKbdHint', 'commandPaletteBackdrop', 'inpCommandSearch', 'commandList',
@@ -344,7 +348,8 @@ function syncSegment(container, activeValue, selector = '.seg-opt, .mode-seg') {
 }
 
 function formatActiveProfile(settings, themes) {
-  const themeName = (themes || []).find((t) => t.id === settings.theme)?.name || '晴空苹果蓝';
+  const themeObj = (themes || []).find((t) => t.id === settings.theme);
+  const themeName = themeObj?.name || '苹果简报';
   if (settings.format === 'txt') return 'TXT · UTF-8 BOM';
   if (settings.format === 'md') return 'Markdown · 反向清洗';
   const fmtMap = { pdf: 'PDF', docx: 'Word', png: '长图 PNG', html: 'HTML' };
@@ -372,6 +377,13 @@ function renderState(state) {
   const profileSummary = formatActiveProfile(settings, state.themes);
   els.activeProfileBadge.textContent = profileSummary;
   els.batchActiveSpec.textContent = profileSummary;
+  const currentThemeObj = (state.themes || []).find((t) => t.id === settings.theme) || (state.themes || [])[0];
+  if (els.activeThemeDot && currentThemeObj) {
+    els.activeThemeDot.style.background = currentThemeObj.accent || '#0071E3';
+  }
+  if (els.popoverThemeCount && state.themes) {
+    els.popoverThemeCount.textContent = `${state.themes.length} 套`;
+  }
 
   els.chkQuickRedact.checked = Boolean(settings.redactEnabled);
   const toggleEl = els.chkQuickRedact.closest('.redact-pill-toggle');
@@ -446,7 +458,20 @@ function renderState(state) {
     }
   });
 
-  views.renderThemeGrid(els.themeGrid, state.themes, settings.theme, (theme) => saveSetting({ theme }));
+  const selectThemeWithTransition = async (themeId) => {
+    if (els.paperSheet) {
+      els.paperSheet.classList.add('is-refreshing');
+      setTimeout(() => els.paperSheet && els.paperSheet.classList.remove('is-refreshing'), 210);
+    }
+    await saveSetting({ theme: themeId }, true);
+  };
+
+  views.renderThemeGrid(els.themeGrid, state.themes, settings.theme, (theme) => selectThemeWithTransition(theme), false);
+  views.renderThemeGrid(els.quickThemeGrid, state.themes, settings.theme, async (theme) => {
+    await selectThemeWithTransition(theme);
+    const chosen = (state.themes || []).find((t) => t.id === theme);
+    if (chosen) showToast('success', `已切换主题：${chosen.name}`);
+  }, true);
   views.renderShortcuts(els.shortcutOptions, state, (shortcut) => saveSetting({ shortcut }));
   views.renderStats(els, state.stats);
   renderHistorySection();
@@ -781,6 +806,18 @@ function buildCommandCatalog() {
     { group: '输出格式', title: '切换格式为纯文本 (.txt)', sub: 'TXT', run: () => saveSetting({ format: 'txt' }, true) }
   ];
 
+  (latestState?.themes || []).forEach((theme) => {
+    items.push({
+      group: '实体纸张主题',
+      title: `切换主题：${theme.name}`,
+      sub: theme.tag || '主题',
+      run: async () => {
+        await saveSetting({ theme: theme.id }, true);
+        showToast('success', `已切换文档主题：${theme.name}`);
+      }
+    });
+  });
+
   (latestState?.templates || []).forEach((tpl) => {
     items.push({
       group: '场景模板',
@@ -951,6 +988,108 @@ function bindCommandPalette() {
   });
 }
 
+function bindInteractiveRail() {
+  if (!els.railSlot || !els.globalRail) return;
+  let collapseTimer = null;
+
+  const setPinned = (pinned) => {
+    els.railSlot.classList.toggle('is-pinned', pinned);
+    if (els.btnPinRail) {
+      els.btnPinRail.classList.toggle('is-pinned', pinned);
+      els.btnPinRail.setAttribute('aria-pressed', String(pinned));
+    }
+    try {
+      window.localStorage.setItem(RAIL_PIN_STORAGE_KEY, pinned ? '1' : '0');
+    } catch {
+      // 忽略异常
+    }
+  };
+
+  try {
+    if (window.localStorage.getItem(RAIL_PIN_STORAGE_KEY) === '1') {
+      setPinned(true);
+    }
+  } catch {
+    // 忽略异常
+  }
+
+  els.globalRail.addEventListener('mouseenter', () => {
+    clearTimeout(collapseTimer);
+    els.railSlot.classList.add('is-expanded');
+  });
+
+  els.globalRail.addEventListener('mouseleave', () => {
+    clearTimeout(collapseTimer);
+    collapseTimer = setTimeout(() => {
+      if (!els.railSlot.classList.contains('is-pinned')) {
+        els.railSlot.classList.remove('is-expanded');
+      }
+    }, 150);
+  });
+
+  if (els.btnPinRail) {
+    els.btnPinRail.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const nextPinned = !els.railSlot.classList.contains('is-pinned');
+      setPinned(nextPinned);
+      if (nextPinned) {
+        els.railSlot.classList.add('is-expanded');
+      } else {
+        els.railSlot.classList.remove('is-expanded');
+      }
+    });
+  }
+
+  // macOS Dock 风格邻近弹性微缩放
+  if (els.railNav) {
+    const navButtons = Array.from(els.railNav.querySelectorAll('.nav-btn'));
+    const resetDockScale = () => {
+      navButtons.forEach((btn) => btn.style.setProperty('--dock-scale', '1'));
+    };
+
+    els.railNav.addEventListener('mousemove', (e) => {
+      const pointerY = e.clientY;
+      navButtons.forEach((btn) => {
+        const rect = btn.getBoundingClientRect();
+        const centerY = rect.top + rect.height / 2;
+        const dist = Math.abs(pointerY - centerY);
+        const radius = 92;
+        const scale = dist < radius
+          ? 1 + 0.16 * Math.cos((dist / radius) * (Math.PI / 2))
+          : 1;
+        btn.style.setProperty('--dock-scale', scale.toFixed(3));
+      });
+    });
+
+    els.railNav.addEventListener('mouseleave', resetDockScale);
+  }
+}
+
+function bindQuickThemePopover() {
+  if (!els.btnQuickThemePicker || !els.quickThemePopover) return;
+  const closeThemePopover = () => {
+    els.quickThemePopover.classList.add('hidden');
+    els.btnQuickThemePicker.setAttribute('aria-expanded', 'false');
+  };
+
+  els.btnQuickThemePicker.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const willOpen = els.quickThemePopover.classList.contains('hidden');
+    els.quickThemePopover.classList.toggle('hidden', !willOpen);
+    els.btnQuickThemePicker.setAttribute('aria-expanded', String(willOpen));
+  });
+
+  document.addEventListener('click', (e) => {
+    if (els.themePopoverWrap && !els.themePopoverWrap.contains(e.target)) {
+      closeThemePopover();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeThemePopover();
+  });
+}
+
 function bindEvents() {
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -961,6 +1100,8 @@ function bindEvents() {
   bindDragAndDrop();
   bindSplitResizer();
   bindCommandPalette();
+  bindInteractiveRail();
+  bindQuickThemePopover();
 
   // 隐形快捷插入语法菜单
   const closeInsertPopover = () => {

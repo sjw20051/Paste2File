@@ -310,7 +310,7 @@ async function run() {
     assert.strictEqual(mdStats.tableCount, 1);
   });
 
-  await test('多模板命名规则、四套主题、自动目录、安全水印与实时预览正常工作', () => {
+  await test('多模板命名规则、八套实体出版主题、自动目录、安全水印与实时预览正常工作', () => {
     const fDate = buildConfiguredFilename('# 项目纪要\n正文', 'pdf', { filenamePattern: 'date_title' }, fixedDate);
     assert.strictEqual(fDate.fileName, '20261127_项目纪要.pdf');
 
@@ -344,8 +344,21 @@ async function run() {
     assert.strictEqual(singleHeading.tocHtml, '');
 
     const preview = buildPreviewHtml({ text: '# 预览标题\n\n测试正文' }, { format: 'pdf', theme: 'academic' });
-    assert(preview.includes('学术笔记'));
+    assert(preview.includes('墨玉书卷'));
+    assert(preview.includes('data-doc-theme="academic"'));
     assert(preview.includes('预览标题'));
+
+    for (const [id, expectedName, expectedPaper] of [
+      ['editorial', '象牙出版物', '#FAF8F4'],
+      ['swiss', '瑞士网格', '#FFFFFF'],
+      ['warmpaper', '暖杏手账', '#FDF8F0'],
+      ['technical', '极简工程', '#FAFAFC']
+    ]) {
+      const p = buildPreviewHtml({ text: '# 主题验测\n正文' }, { format: 'pdf', theme: id });
+      assert(p.includes(expectedName), `缺少主题名：${expectedName}`);
+      assert(p.includes(`data-doc-theme="${id}"`), `缺少主题属性：${id}`);
+      assert(p.includes(`--paper-bg: ${expectedPaper}`), `缺少纸张底色：${expectedPaper}`);
+    }
   });
 
   await test('独立 HTML 导出与多文件批量转档调度（含进度回调与非法扩展名容错）', async () => {
