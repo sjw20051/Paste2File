@@ -37,6 +37,7 @@ const VALID_SHORTCUTS = new Set(SHORTCUT_PRESETS.map((item) => item.value));
 
 const BOOLEAN_SETTING_KEYS = [
   'includeToc',
+  'showDocMeta',
   'detectDialogue',
   'preserveRichFormat',
   'redactEnabled',
@@ -58,6 +59,7 @@ const TEMPLATE_SETTING_KEYS = [
   'fontScale',
   'lineHeight',
   'includeToc',
+  'showDocMeta',
   'headerText',
   'watermarkText',
   'filenamePattern',

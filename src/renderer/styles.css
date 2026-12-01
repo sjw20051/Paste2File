@@ -1518,6 +1518,7 @@ body.platform-win .traffic-spacer {
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-2);
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1526,7 +1527,7 @@ body.platform-win .traffic-spacer {
 .preview-toolbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 

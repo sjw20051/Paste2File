@@ -5,6 +5,7 @@
  *           纯本地无损清洗为标准 GFM Markdown 文档，便于笔记软件收录与二次加工。
  */
 
+const { APP_SHORT_NAME } = require('../config');
 const { stripHtmlTags, sanitizeRichHtml, shouldUseRichHtml } = require('./htmlSanitizer');
 const { extractTitle, formatDateTime } = require('./filename');
 
@@ -163,11 +164,15 @@ function buildMarkdownDocument(payload = {}, options = {}) {
     body = htmlToMarkdown(html);
   }
 
+  const ov = options.docOverrides && typeof options.docOverrides === 'object' ? options.docOverrides : {};
+  const showMeta = typeof ov.showMeta === 'boolean' ? ov.showMeta : Boolean(options.showDocMeta);
   const title = options.title || extractTitle(body || text, images.length ? '图片文档' : '长文文档');
   const sections = [];
   if (!/^#\s+/.test(body)) {
     sections.push(`# ${title}`);
-    sections.push(`> 生成时间：${formattedTime} · 导出工具：秒贴长文智能转档软件 V1.0`);
+    if (showMeta) {
+      sections.push(`> 生成时间：${formattedTime} · 导出工具：${APP_SHORT_NAME}`);
+    }
   }
   if (body) sections.push(body);
 

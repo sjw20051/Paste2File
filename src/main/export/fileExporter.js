@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const {
-  APP_NAME,
+  APP_SHORT_NAME,
   PDF_PAGE_PROFILES,
   SUPPORTED_IMPORT_EXTENSIONS,
   SUPPORTED_IMAGE_EXTENSIONS,
@@ -135,13 +135,17 @@ async function printHtmlToPdf(html, filePath, options = {}) {
     ? `<div style="width:100%;text-align:center;font-size:8.5px;color:#94a3b8;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">${safeHeader}</div>`
     : '<div></div>';
 
+  const showFooter = options.docOverrides?.showFooter !== false;
   const footerAlign = pageNumberMode === 'right' ? 'right' : 'center';
   const footerPad = pageNumberMode === 'right' ? 'padding-right:22px;' : '';
+  const brandSuffix = showFooter ? ` · ${APP_SHORT_NAME}` : '';
   const footerTemplate = pageNumberMode === 'none'
-    ? '<div></div>'
-    : `<div style="width:100%;text-align:${footerAlign};${footerPad}font-size:9px;color:#94a3b8;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">第 <span class="pageNumber"></span> / <span class="totalPages"></span> 页 · ${APP_NAME}</div>`;
+    ? (showFooter
+      ? `<div style="width:100%;text-align:center;font-size:9px;color:#94a3b8;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">${APP_SHORT_NAME}</div>`
+      : '<div></div>')
+    : `<div style="width:100%;text-align:${footerAlign};${footerPad}font-size:9px;color:#94a3b8;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">第 <span class="pageNumber"></span> / <span class="totalPages"></span> 页${brandSuffix}</div>`;
 
-  const displayHeaderFooter = Boolean(safeHeader) || pageNumberMode !== 'none';
+  const displayHeaderFooter = Boolean(safeHeader) || pageNumberMode !== 'none' || showFooter;
 
   try {
     await offscreenWin.loadFile(tmpHtml);

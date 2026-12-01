@@ -25,7 +25,7 @@ let docOverrides = {
   subtitle: '',
   customHeader: '',
   customWatermark: '',
-  showMeta: true,
+  showMeta: null,
   showFooter: true
 };
 let editingHistoryTarget = null;
@@ -91,7 +91,7 @@ const ELEMENT_IDS = [
   'splitCanvas', 'editorColumn', 'splitResizer', 'previewColumn',
   'playgroundInput', 'inpCustomFileName', 'charCounter', 'draftSavedHint',
   'overwriteBanner', 'overwriteTargetName', 'btnOverwriteTarget', 'btnCancelOverwrite',
-  'docMetaPopoverWrap', 'btnDocMetaPopover', 'docMetaPopover', 'btnResetDocMeta',
+  'docMetaPopoverWrap', 'btnQuickToggleMeta', 'btnDocMetaPopover', 'docMetaPopover', 'btnResetDocMeta',
   'inpDocCustomTitle', 'inpDocSubtitle', 'inpDocCustomHeader', 'inpDocCustomWatermark',
   'chkDocShowMeta', 'chkDocShowFooter',
   'btnToggleVisualEdit', 'visualEditBar', 'visualEditStateBadge', 'btnResetVisualEdits',
@@ -102,8 +102,8 @@ const ELEMENT_IDS = [
   'templateGrid', 'inpTemplateName', 'inpTemplateDesc', 'btnSaveTemplate',
   'formatSegment', 'pdfStyleSegment', 'pdfStyleRow', 'selPdfOrientation', 'selPdfMargin',
   'selPdfPageNumber', 'themeGrid', 'typographyRow', 'selFontScale', 'selLineHeight',
-  'richFormatRow', 'dialogueRow', 'tocRow', 'headerWatermarkRow',
-  'chkPreserveRich', 'chkDetectDialogue', 'chkIncludeToc',
+  'richFormatRow', 'dialogueRow', 'tocRow', 'docMetaDefaultRow', 'headerWatermarkRow',
+  'chkPreserveRich', 'chkDetectDialogue', 'chkIncludeToc', 'chkShowDocMeta',
   'inpHeaderText', 'inpWatermarkText', 'selFilenamePattern', 'inpFilenamePrefix',
   'chkRedactEnabled', 'chkRulePhone', 'chkRuleIdCard', 'chkRuleEmail',
   'chkRuleBankCard', 'chkRuleSecretKey', 'chkRuleIpv4', 'txtCustomRedactTerms',
@@ -128,6 +128,7 @@ const CHECKBOX_BINDINGS = [
   ['chkPreserveRich', 'preserveRichFormat'],
   ['chkDetectDialogue', 'detectDialogue'],
   ['chkIncludeToc', 'includeToc'],
+  ['chkShowDocMeta', 'showDocMeta'],
   ['chkRedactEnabled', 'redactEnabled'],
   ['chkClipboardGuard', 'clipboardGuardEnabled'],
   ['chkAutoPaste', 'autoPaste'],
@@ -182,20 +183,27 @@ function refreshAttachments() {
   });
 }
 
+function getEffectiveShowMeta() {
+  if (typeof docOverrides.showMeta === 'boolean') return docOverrides.showMeta;
+  return Boolean(latestState?.settings?.showDocMeta);
+}
+
 function getNormalizedDocOverrides() {
   return {
     customTitle: String(docOverrides.customTitle || '').trim(),
     subtitle: String(docOverrides.subtitle || '').trim(),
     customHeader: String(docOverrides.customHeader || '').trim(),
     customWatermark: String(docOverrides.customWatermark || '').trim(),
-    showMeta: docOverrides.showMeta !== false,
+    showMeta: getEffectiveShowMeta(),
+    metaExplicit: typeof docOverrides.showMeta === 'boolean',
     showFooter: docOverrides.showFooter !== false
   };
 }
 
 function hasCustomDocOverrides() {
   const ov = getNormalizedDocOverrides();
-  return Boolean(ov.customTitle || ov.subtitle || ov.customHeader || ov.customWatermark || !ov.showMeta || !ov.showFooter);
+  const defaultMeta = Boolean(latestState?.settings?.showDocMeta);
+  return Boolean(ov.customTitle || ov.subtitle || ov.customHeader || ov.customWatermark || ov.showMeta !== defaultMeta || !ov.showFooter);
 }
 
 function syncDocMetaInputsFromState() {
@@ -206,6 +214,11 @@ function syncDocMetaInputsFromState() {
   if (els.inpDocCustomWatermark && document.activeElement !== els.inpDocCustomWatermark) els.inpDocCustomWatermark.value = ov.customWatermark;
   if (els.chkDocShowMeta) els.chkDocShowMeta.checked = ov.showMeta;
   if (els.chkDocShowFooter) els.chkDocShowFooter.checked = ov.showFooter;
+  if (els.btnQuickToggleMeta) {
+    els.btnQuickToggleMeta.classList.toggle('active', ov.showMeta);
+    els.btnQuickToggleMeta.setAttribute('aria-pressed', String(ov.showMeta));
+    els.btnQuickToggleMeta.textContent = ov.showMeta ? '已加信息' : '+ 附加信息';
+  }
   if (els.btnDocMetaPopover) els.btnDocMetaPopover.classList.toggle('active', hasCustomDocOverrides());
 }
 
@@ -405,13 +418,17 @@ function resetPlayground(text = '', html = '', images = [], customFileName = '',
     typeof img === 'string' ? { src: img, caption: `图片 ${i + 1}` } : { src: img.src, caption: img.caption || '' }
   ));
   editedDocumentHtml = String(options.editedHtml || '');
+  const incomingOv = options.docOverrides && typeof options.docOverrides === 'object' ? options.docOverrides : {};
+  const restoredShowMeta = incomingOv.metaExplicit === true && typeof incomingOv.showMeta === 'boolean'
+    ? incomingOv.showMeta
+    : (incomingOv.showMeta === false ? false : null);
   docOverrides = {
-    customTitle: String(options.docOverrides?.customTitle || ''),
-    subtitle: String(options.docOverrides?.subtitle || ''),
-    customHeader: String(options.docOverrides?.customHeader || ''),
-    customWatermark: String(options.docOverrides?.customWatermark || ''),
-    showMeta: options.docOverrides?.showMeta !== false,
-    showFooter: options.docOverrides?.showFooter !== false
+    customTitle: String(incomingOv.customTitle || ''),
+    subtitle: String(incomingOv.subtitle || ''),
+    customHeader: String(incomingOv.customHeader || ''),
+    customWatermark: String(incomingOv.customWatermark || ''),
+    showMeta: restoredShowMeta,
+    showFooter: incomingOv.showFooter !== false
   };
   if (!options.keepOverwriteTarget) {
     editingHistoryTarget = options.overwriteTarget || null;
@@ -585,7 +602,7 @@ function renderState(state) {
 
   const isVisual = settings.format !== 'txt' && settings.format !== 'md';
   const visualAlpha = isVisual ? '1' : '0.4';
-  [els.pdfStyleRow, els.typographyRow, els.dialogueRow, els.tocRow, els.headerWatermarkRow].forEach((row) => {
+  [els.pdfStyleRow, els.typographyRow, els.dialogueRow, els.tocRow, els.docMetaDefaultRow, els.headerWatermarkRow].forEach((row) => {
     if (row) row.style.opacity = visualAlpha;
   });
   els.quickStyleSegment.style.opacity = (settings.format === 'pdf' || settings.format === 'png' || settings.format === 'html') ? '1' : '0.35';
@@ -647,6 +664,7 @@ function renderState(state) {
   }, true);
   views.renderShortcuts(els.shortcutOptions, state, (shortcut) => saveSetting({ shortcut }));
   views.renderStats(els, state.stats);
+  syncDocMetaInputsFromState();
   renderHistorySection();
   schedulePreview();
 }
@@ -986,7 +1004,16 @@ function buildCommandCatalog() {
     },
     {
       group: '快捷操作',
-      title: '定制单篇文档信息（标题 / 作者署名 / 隐藏时间栏）',
+      title: getEffectiveShowMeta() ? '隐藏文档附加信息（时间、字数与版式标签）' : '一键添加文档附加信息（时间、字数与版式标签）',
+      sub: '附加信息',
+      run: () => {
+        switchTab('workspace');
+        if (els.btnQuickToggleMeta) els.btnQuickToggleMeta.click();
+      }
+    },
+    {
+      group: '快捷操作',
+      title: '定制单篇文档信息（标题 / 作者署名 / 页眉水印）',
       sub: '文档信息',
       run: () => {
         switchTab('workspace');
@@ -1363,6 +1390,17 @@ function bindDocumentCustomization() {
     scheduleDraftSave();
   };
 
+  if (els.btnQuickToggleMeta) {
+    els.btnQuickToggleMeta.addEventListener('click', () => {
+      const next = !getEffectiveShowMeta();
+      docOverrides.showMeta = next;
+      syncDocMetaInputsFromState();
+      schedulePreview(true);
+      scheduleDraftSave();
+      showToast('success', next ? '已一键添加生成时间、字数与版式标签' : '已取消文档附加时间与版式标签');
+    });
+  }
+
   if (els.inpDocCustomTitle) els.inpDocCustomTitle.addEventListener('input', (e) => updateMetaField('customTitle', e.target.value));
   if (els.inpDocSubtitle) els.inpDocSubtitle.addEventListener('input', (e) => updateMetaField('subtitle', e.target.value));
   if (els.inpDocCustomHeader) els.inpDocCustomHeader.addEventListener('input', (e) => updateMetaField('customHeader', e.target.value));
@@ -1377,7 +1415,7 @@ function bindDocumentCustomization() {
         subtitle: '',
         customHeader: '',
         customWatermark: '',
-        showMeta: true,
+        showMeta: null,
         showFooter: true
       };
       syncDocMetaInputsFromState();

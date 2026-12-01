@@ -37,6 +37,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   fontScale: 'normal',
   lineHeight: 'normal',
   includeToc: true,
+  showDocMeta: false,
   headerText: '',
   watermarkText: '',
   filenamePattern: 'title_time',

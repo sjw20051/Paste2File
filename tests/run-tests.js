@@ -162,9 +162,29 @@ async function run() {
 
     assert.strictEqual(stripHtmlTags('<td>List&lt;String&gt; &amp;lt;</td>').trim(), 'List<String> &lt;');
 
-    const richDoc = buildRichDocumentHtml(clean, { pdfStyle: 'mobile', plainText: '汇总报表', createdAt: fixedDate });
-    assert(richDoc.includes('图文表格'));
-    const imgDoc = buildImageDocumentHtml(['data:image/png;base64,AAAA'], { pdfStyle: 'mobile', createdAt: fixedDate });
+    const richDocDefault = buildRichDocumentHtml(clean, { pdfStyle: 'a4', theme: 'warmpaper', plainText: '汇总报表', createdAt: fixedDate });
+    assert(!richDocDefault.includes('图文表格'));
+    assert(!richDocDefault.includes('生成时间：'));
+    assert(!richDocDefault.includes('已保留原表格结构'));
+    assert(!richDocDefault.includes('含内嵌图片'));
+    assert(!richDocDefault.includes('暖杏手账 · A4 版式'));
+    const richDocWithMeta = buildRichDocumentHtml(clean, {
+      pdfStyle: 'a4',
+      theme: 'warmpaper',
+      plainText: '汇总报表',
+      createdAt: fixedDate,
+      docOverrides: { showMeta: true }
+    });
+    assert(richDocWithMeta.includes('图文表格'));
+    assert(richDocWithMeta.includes('生成时间：'));
+    assert(richDocWithMeta.includes('已保留原表格结构'));
+    assert(richDocWithMeta.includes('含内嵌图片'));
+    assert(richDocWithMeta.includes('暖杏手账 · A4 版式'));
+    const imgDoc = buildImageDocumentHtml(['data:image/png;base64,AAAA'], {
+      pdfStyle: 'mobile',
+      createdAt: fixedDate,
+      docOverrides: { showMeta: true }
+    });
     assert(imgDoc.includes('图片转档'));
     const textWithImg = buildTextDocumentHtml('附带图片测试', {
       pdfStyle: 'mobile',
@@ -347,7 +367,7 @@ async function run() {
     assert.strictEqual(singleHeading.tocHtml, '');
 
     const preview = buildPreviewHtml({ text: '# 预览标题\n\n测试正文' }, { format: 'pdf', theme: 'academic' });
-    assert(preview.includes('墨玉书卷'));
+    assert(!preview.includes('墨玉书卷'));
     assert(preview.includes('data-doc-theme="academic"'));
     assert(preview.includes('预览标题'));
 
@@ -357,10 +377,13 @@ async function run() {
       ['warmpaper', '暖杏手账', '#FDF8F0'],
       ['technical', '极简工程', '#FAFAFC']
     ]) {
-      const p = buildPreviewHtml({ text: '# 主题验测\n正文' }, { format: 'pdf', theme: id });
-      assert(p.includes(expectedName), `缺少主题名：${expectedName}`);
-      assert(p.includes(`data-doc-theme="${id}"`), `缺少主题属性：${id}`);
-      assert(p.includes(`--paper-bg: ${expectedPaper}`), `缺少纸张底色：${expectedPaper}`);
+      const pClean = buildPreviewHtml({ text: '# 主题验测\n正文' }, { format: 'pdf', theme: id });
+      assert(!pClean.includes(expectedName), `默认纯净模式下不应输出主题名：${expectedName}`);
+      assert(pClean.includes(`data-doc-theme="${id}"`), `缺少主题属性：${id}`);
+      assert(pClean.includes(`--paper-bg: ${expectedPaper}`), `缺少纸张底色：${expectedPaper}`);
+
+      const pMeta = buildPreviewHtml({ text: '# 主题验测\n正文' }, { format: 'pdf', theme: id, showDocMeta: true });
+      assert(pMeta.includes(expectedName), `开启附加信息后缺少主题名：${expectedName}`);
     }
   });
 
@@ -385,7 +408,11 @@ async function run() {
         fixedDate
       );
       assert(fs.existsSync(singleHtml.filePath));
-      assert(fs.readFileSync(singleHtml.filePath, 'utf8').includes('秒贴长文智能转档软件 V1.0'));
+      const singleHtmlContent = fs.readFileSync(singleHtml.filePath, 'utf8');
+      const singleHtmlBody = singleHtmlContent.split('<body')[1] || '';
+      assert(singleHtmlBody.includes('<footer class="doc-footer-stamp"><span>秒贴</span></footer>'));
+      assert(!singleHtmlBody.includes('秒贴长文智能转档软件'));
+      assert(!singleHtmlBody.includes('生成时间：'));
 
       const events = [];
       const summary = await exportBatchFiles(
@@ -707,7 +734,15 @@ async function run() {
     assert(!cleanEdited.includes('<script'));
     assert(!cleanEdited.includes('onerror'));
 
-    // 2. 单篇元信息定制：自定义标题、副标题、隐藏元信息栏与落款
+    // 2. 单篇元信息定制：默认纯净版面 + 保留「秒贴」落款 + 一键开启附加信息
+    const previewDefault = buildPreviewHtml(
+      { text: '# 默认纯净文档\n正文内容' },
+      { format: 'pdf', pdfStyle: 'a4', theme: 'warmpaper' }
+    );
+    assert(!previewDefault.includes('class="doc-meta"'));
+    assert(!previewDefault.includes('class="doc-badge-row"'));
+    assert(previewDefault.includes('<footer class="doc-footer-stamp"><span>秒贴</span></footer>'));
+
     const previewCustom = buildPreviewHtml(
       {
         text: '# 原标题\n原正文',
@@ -726,6 +761,17 @@ async function run() {
     assert(previewCustom.includes('修改后正文'));
     assert(!previewCustom.includes('class="doc-meta"'));
     assert(!previewCustom.includes('class="doc-footer-stamp"'));
+
+    const previewWithMeta = buildPreviewHtml(
+      {
+        text: '# 开启附加信息文档\n正文内容',
+        docOverrides: { showMeta: true }
+      },
+      { format: 'pdf', pdfStyle: 'a4', theme: 'warmpaper' }
+    );
+    assert(previewWithMeta.includes('class="doc-meta"'));
+    assert(previewWithMeta.includes('暖杏手账 · A4 版式'));
+    assert(previewWithMeta.includes('<span>秒贴</span><span>主题：暖杏手账</span>'));
 
     // 3. 原地覆盖更新与目录边界保护 + Word (.docx) 导出再反向导入闭环
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'miaotie-edit-'));

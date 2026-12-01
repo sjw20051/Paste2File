@@ -9,7 +9,7 @@
  */
 
 const zlib = require('zlib');
-const { APP_NAME, APP_DISPLAY_TITLE, resolveThemePreset } = require('../config');
+const { APP_SHORT_NAME, resolveThemePreset } = require('../config');
 const { formatDateTime, extractTitle } = require('../parser/filename');
 const { detectDialogueTurns } = require('../parser/dialogue');
 const { shouldUseRichHtml } = require('../parser/htmlSanitizer');
@@ -716,7 +716,8 @@ function buildDocxBuffer(payload = {}, options = {}) {
   const ov = options.docOverrides && typeof options.docOverrides === 'object' ? options.docOverrides : {};
   const title = String(ov.customTitle || '').trim() || options.title || extractTitle(effectiveText, rawImages.length ? '图片文档' : '长文文档');
   const subtitle = String(ov.subtitle || '').trim();
-  const showMeta = ov.showMeta !== false;
+  const showMeta = typeof ov.showMeta === 'boolean' ? ov.showMeta : Boolean(options.showDocMeta);
+  const showFooter = ov.showFooter !== false;
   const effectiveHeader = String(ov.customHeader || options.headerText || '').trim();
   const bodyParts = [];
 
@@ -749,7 +750,7 @@ function buildDocxBuffer(payload = {}, options = {}) {
   if (showMeta) {
     bodyParts.push(
       buildParagraphXml(
-        buildRunXml(`生成时间：${formattedTime}   |   约 ${charCount.toLocaleString('zh-CN')} 字   |   ${APP_DISPLAY_TITLE}`, {
+        buildRunXml(`生成时间：${formattedTime}   |   约 ${charCount.toLocaleString('zh-CN')} 字   |   ${theme.name}   |   ${APP_SHORT_NAME}`, {
           size: 18,
           color: '64748B'
         }),
@@ -817,7 +818,7 @@ function buildDocxBuffer(payload = {}, options = {}) {
   const pageHeight = isLandscape ? 11906 : 16838;
   const orientAttr = isLandscape ? ' w:orient="landscape"' : '';
 
-  const customHeaderText = String(options.headerText || '').trim();
+  const customHeaderText = effectiveHeader;
   const pageNumberMode = options.pdfPageNumber || 'center';
   const sectPrRefs = [];
   const extraParts = [];
@@ -841,16 +842,18 @@ function buildDocxBuffer(payload = {}, options = {}) {
     sectPrRefs.push('<w:headerReference w:type="default" r:id="rIdHeader"/>');
   }
 
-  if (pageNumberMode !== 'none') {
+  if (pageNumberMode !== 'none' || showFooter) {
     const footerAlign = pageNumberMode === 'right' ? 'right' : 'center';
     const fRunOpts = { size: 17, color: '94A3B8' };
-    const footerRuns = [
-      buildRunXml('第 ', fRunOpts),
-      buildFieldXml('PAGE', fRunOpts),
-      buildRunXml(' / ', fRunOpts),
-      buildFieldXml('NUMPAGES', fRunOpts),
-      buildRunXml(` 页 · ${APP_NAME}`, fRunOpts)
-    ].join('');
+    const footerRuns = pageNumberMode === 'none'
+      ? buildRunXml(APP_SHORT_NAME, fRunOpts)
+      : [
+          buildRunXml('第 ', fRunOpts),
+          buildFieldXml('PAGE', fRunOpts),
+          buildRunXml(' / ', fRunOpts),
+          buildFieldXml('NUMPAGES', fRunOpts),
+          buildRunXml(showFooter ? ` 页 · ${APP_SHORT_NAME}` : ' 页', fRunOpts)
+        ].join('');
     const footerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   ${buildParagraphXml(footerRuns, { align: footerAlign, spacingBefore: 40, spacingAfter: 0 })}
@@ -921,7 +924,7 @@ function buildDocxBuffer(payload = {}, options = {}) {
   const corePropsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <dc:title>${xmlEscape(title)}</dc:title>
-  <dc:creator>${xmlEscape(APP_DISPLAY_TITLE)}</dc:creator>
+  <dc:creator>${xmlEscape(APP_SHORT_NAME)}</dc:creator>
 </cp:coreProperties>`;
 
   const zipEntries = [

@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const {
-  APP_DISPLAY_TITLE,
+  APP_SHORT_NAME,
   FONT_SCALE_OPTIONS,
   LINE_HEIGHT_OPTIONS,
   resolveThemePreset
@@ -159,7 +159,7 @@ function resolveEffectiveDocOverrides(options = {}) {
   const ov = options.docOverrides && typeof options.docOverrides === 'object' ? options.docOverrides : {};
   const customTitle = String(ov.customTitle || '').trim().slice(0, 80);
   const subtitle = String(ov.subtitle || '').trim().slice(0, 120);
-  const showMeta = ov.showMeta !== false;
+  const showMeta = typeof ov.showMeta === 'boolean' ? ov.showMeta : Boolean(options.showDocMeta);
   const showFooter = ov.showFooter !== false;
   const customHeader = String(ov.customHeader || '').trim().slice(0, 40);
   const customWatermark = String(ov.customWatermark || '').trim().slice(0, 32);
@@ -199,14 +199,24 @@ function wrapPrintDocument({
     ? `<span class="redact-pill">已脱敏 ${options._redactHitCount} 处</span>`
     : '';
   const isPngExport = Boolean(options.isPngExport);
+  const badgeRowHtml = overrides.showMeta
+    ? `<div class="doc-badge-row">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="doc-badge">${escapeHtml(badge)}</span>
+          ${redactBadge}
+        </div>
+        <span class="doc-theme-label">${escapeHtml(theme.name)} · ${escapeHtml(formatHint)}</span>
+      </div>`
+    : '';
   const subtitleHtml = overrides.subtitle
     ? `<div class="doc-subtitle" data-editable-subtitle="true">${escapeHtml(overrides.subtitle)}</div>`
     : '';
   const metaRowHtml = overrides.showMeta
     ? `<div class="doc-meta"><span>生成时间：${escapeHtml(formattedTime)}</span>${metaMarkup}</div>`
     : '';
+  const footerRight = overrides.showMeta ? `<span>主题：${escapeHtml(theme.name)}</span>` : '';
   const footerStamp = overrides.showFooter && (standaloneHtml || isPreview || isPngExport)
-    ? `<footer class="doc-footer-stamp"><span>${escapeHtml(APP_DISPLAY_TITLE)}</span><span>主题：${escapeHtml(theme.name)}</span></footer>`
+    ? `<footer class="doc-footer-stamp"><span>${escapeHtml(APP_SHORT_NAME)}</span>${footerRight}</footer>`
     : '';
   const bodyClasses = [];
   if (isPreview) bodyClasses.push('is-preview');
@@ -229,13 +239,7 @@ function wrapPrintDocument({
   <div class="page-shell">
     ${customHeaderHtml}
     <header class="doc-header">
-      <div class="doc-badge-row">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span class="doc-badge">${escapeHtml(badge)}</span>
-          ${redactBadge}
-        </div>
-        <span class="doc-theme-label">${escapeHtml(theme.name)} · ${escapeHtml(formatHint)}</span>
-      </div>
+      ${badgeRowHtml}
       <h1 class="doc-title" data-editable-title="true">${escapeHtml(finalTitle)}</h1>
       ${subtitleHtml}
       ${metaRowHtml}
