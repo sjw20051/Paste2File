@@ -142,7 +142,7 @@ window.DesktopViews = (() => {
 
     (templates || []).forEach((tpl) => {
       const patch = tpl.patch || {};
-      const fmtMap = { pdf: 'PDF', docx: 'Word', html: 'HTML', md: 'Markdown', txt: 'TXT' };
+      const fmtMap = { pdf: 'PDF', docx: 'Word', png: 'PNG', html: 'HTML', md: 'Markdown', txt: 'TXT' };
       const fmt = fmtMap[patch.format] || 'PDF';
       const orient = patch.pdfOrientation === 'landscape' ? '横向 ' : '';
       const style = patch.format === 'md' || patch.format === 'txt'
@@ -350,7 +350,7 @@ window.DesktopViews = (() => {
     els.statDiskFiles.textContent = `${safe.diskFileCount || 0} 个`;
     els.statDiskBytes.textContent = formatBytes(safe.diskTotalBytes || 0);
     els.statFormatSplit.textContent =
-      `PDF ${byFmt.pdf || 0} · Word ${byFmt.docx || 0} · HTML ${byFmt.html || 0} · MD ${byFmt.md || 0} · TXT ${byFmt.txt || 0}`;
+      `PDF ${byFmt.pdf || 0} · Word ${byFmt.docx || 0} · PNG ${byFmt.png || 0} · HTML ${byFmt.html || 0} · MD ${byFmt.md || 0} · TXT ${byFmt.txt || 0}`;
   }
 
   function renderHistory(els, history, filter, handlers) {
@@ -384,6 +384,7 @@ window.DesktopViews = (() => {
       const missingText = item.exists ? '' : ' · 已清理';
       const meta = `${formatTime(item.createdAt)} · ${modeText}${(item.charCount || 0).toLocaleString('zh-CN')} 字 · ${formatBytes(item.sizeBytes)}${redactText}${missingText}`;
       const disabled = !item.exists;
+      const canRestore = Boolean(item.sourceSnapshot && (item.sourceSnapshot.text || item.sourceSnapshot.html));
 
       els.historyList.appendChild(
         el(
@@ -403,6 +404,9 @@ window.DesktopViews = (() => {
           el(
             'div',
             { className: 'row-actions' },
+            canRestore
+              ? el('button', { type: 'button', className: 'flat-btn flat-accent', textContent: '载入编辑', onClick: () => handlers.onRestore(item) })
+              : null,
             el('button', { type: 'button', className: 'flat-btn', textContent: '复制', disabled, onClick: () => handlers.onCopy(item.filePath) }),
             el('button', { type: 'button', className: 'flat-btn', textContent: '打开', disabled, onClick: () => handlers.onOpen(item.filePath) }),
             el('button', { type: 'button', className: 'flat-btn flat-muted', textContent: '定位', disabled, onClick: () => handlers.onReveal(item.filePath) }),

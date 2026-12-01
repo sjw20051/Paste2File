@@ -2,7 +2,7 @@
   "name": "miaotie-doc-converter",
   "productName": "秒贴长文智能转档软件",
   "version": "1.0.0",
-  "description": "秒贴长文智能转档软件（简称：秒贴）：将剪贴板及本地长文本、富文本表格与图片智能识别排版并一键转为 PDF、HTML 或 TXT 文件",
+  "description": "秒贴长文智能转档软件（简称：秒贴）：将剪贴板及本地长文本、富文本表格与图片智能识别排版并一键离线转为 PDF、Word (.docx)、高清长图 PNG、HTML、Markdown 或 TXT 文件",
   "author": "个人独立开发",
   "main": "src/main/index.js",
   "scripts": {

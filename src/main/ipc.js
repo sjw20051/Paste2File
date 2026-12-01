@@ -63,7 +63,8 @@ function registerConversionHandlers(ipcMain, store, converter, getMainWindow) {
       {
         text: payload.text || '',
         html: payload.html || '',
-        images: Array.isArray(payload.images) ? payload.images : []
+        images: Array.isArray(payload.images) ? payload.images : [],
+        customFileName: payload.customFileName || ''
       },
       {
         autoPaste: false,

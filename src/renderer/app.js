@@ -10,6 +10,7 @@ const views = window.DesktopViews;
 
 let toastTimer = null;
 let previewTimer = null;
+let draftTimer = null;
 let previewSeq = 0;
 let dragDepth = 0;
 
@@ -20,7 +21,38 @@ let capturedImages = [];
 let justPastedRich = false;
 let batchFiles = [];
 let batchMode = 'single';
+let previewZoom = 'fit';
 let historyFilter = { keyword: '', format: 'all' };
+
+const DRAFT_STORAGE_KEY = 'miaotie_workspace_draft_v1';
+const SPLIT_STORAGE_KEY = 'miaotie_split_ratio_v1';
+
+const MARKDOWN_SNIPPETS = {
+  table: {
+    text: '\n| 指标 | 当前方案 | 优化后方案 |\n| --- | --- | --- |\n| 耗时 | 120ms | 38ms |\n| 准确率 | 92.4% | 98.1% |\n',
+    selectOffset: [3, 5]
+  },
+  code: {
+    text: '\n```python\ndef process(items):\n    return [x for x in items if x is not None]\n```\n',
+    selectOffset: [4, 10]
+  },
+  formula: {
+    text: '\n$$\\Delta\\Delta G^\\ddagger = -RT \\ln\\left(\\frac{k_R}{k_S}\\right)$$\n',
+    selectOffset: [3, 27]
+  },
+  task: {
+    text: '\n- [x] 已完成事项\n- [ ] 待跟进事项\n',
+    selectOffset: [7, 12]
+  },
+  footnote: {
+    text: '[^1]\n\n[^1]: 在此填写参考来源或补充注释说明。\n',
+    selectOffset: [12, 27]
+  },
+  divider: {
+    text: '\n\n---\n\n',
+    selectOffset: [6, 6]
+  }
+};
 
 const TAB_TITLES = {
   workspace: '工作台',
@@ -36,10 +68,14 @@ const ELEMENT_IDS = [
   'appearanceSegment', 'chkQuickRedact', 'quickRedactLabel',
   'shortcutAlert', 'shortcutAlertText', 'accessibilityBanner', 'accessibilityOkBadge',
   'btnConvertClipboard', 'btnOpenAccessibility', 'btnRefreshAccessibility',
-  'btnReadClipboard', 'btnImportFile', 'btnImportImages', 'selQuickSample', 'btnClearInput',
+  'btnReadClipboard', 'btnImportFile', 'btnImportImages', 'btnInsertSnippet',
+  'insertMenuWrap', 'insertMenuPopover', 'selQuickSample', 'btnClearInput',
   'richStatusBar', 'richStatusText', 'btnClearRich', 'pastedImagesBar',
-  'playgroundInput', 'charCounter', 'quickFormatSegment', 'quickStyleSegment',
+  'splitCanvas', 'editorColumn', 'splitResizer', 'previewColumn',
+  'playgroundInput', 'inpCustomFileName', 'charCounter', 'draftSavedHint',
+  'quickFormatSegment', 'quickStyleSegment',
   'btnPreviewConvert', 'btnCopyConvert', 'detectedModeBadge', 'previewTitleHint',
+  'previewZoomSegment', 'paperViewport', 'paperSheet',
   'metricMedia', 'metricPages', 'metricReadTime', 'metricRedact', 'livePreviewFrame',
   'templateGrid', 'inpTemplateName', 'inpTemplateDesc', 'btnSaveTemplate',
   'formatSegment', 'pdfStyleSegment', 'pdfStyleRow', 'selPdfOrientation', 'selPdfMargin',
@@ -124,6 +160,55 @@ function refreshAttachments() {
   });
 }
 
+function scheduleDraftSave() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    try {
+      const text = els.playgroundInput.value || '';
+      const customFileName = els.inpCustomFileName ? els.inpCustomFileName.value.trim() : '';
+      if (!text.trim() && !capturedHtml && !customFileName) {
+        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+        if (els.draftSavedHint) els.draftSavedHint.classList.add('hidden');
+        return;
+      }
+      const safeHtml = capturedHtml && capturedHtml.length <= 120000 ? capturedHtml : '';
+      const payload = {
+        text: text.slice(0, 200000),
+        html: safeHtml,
+        customFileName,
+        updatedAt: Date.now()
+      };
+      window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+      if (els.draftSavedHint) els.draftSavedHint.classList.remove('hidden');
+    } catch {
+      // 忽略本地存储配额受限
+    }
+  }, 420);
+}
+
+function loadSavedDraft() {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && (parsed.text || parsed.html || parsed.customFileName)) {
+      return parsed;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function clearSavedDraft() {
+  try {
+    window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {
+    // 忽略异常
+  }
+  if (els.draftSavedHint) els.draftSavedHint.classList.add('hidden');
+}
+
 function schedulePreview(immediate = false) {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(runPreviewNow, immediate ? 0 : 160);
@@ -135,26 +220,118 @@ async function runPreviewNow() {
     const res = await bridge.renderPreview({
       text: els.playgroundInput.value,
       html: capturedHtml,
-      images: capturedImages
+      images: capturedImages,
+      customFileName: els.inpCustomFileName ? els.inpCustomFileName.value.trim() : ''
     });
     if (currentSeq !== previewSeq || !res) return;
     views.renderAnalysisMetrics(els, res.analysis, Boolean(latestState?.settings?.redactEnabled));
+    const customTitle = els.inpCustomFileName ? els.inpCustomFileName.value.trim() : '';
+    if (customTitle) {
+      els.previewTitleHint.textContent = customTitle;
+    }
     els.livePreviewFrame.srcdoc = res.html || '';
   } catch (err) {
     console.warn('[preview] 实时预览刷新失败:', err);
   }
 }
 
-function resetPlayground(text = '', html = '', images = []) {
+function resetPlayground(text = '', html = '', images = [], customFileName = '') {
   capturedHtml = html;
   capturedImages = (images || []).map((img, i) => (
     typeof img === 'string' ? { src: img, caption: `图片 ${i + 1}` } : { src: img.src, caption: img.caption || '' }
   ));
   justPastedRich = false;
   els.playgroundInput.value = text;
+  if (els.inpCustomFileName) els.inpCustomFileName.value = customFileName || '';
   refreshAttachments();
   updateCounter();
   schedulePreview(true);
+  if (text || html || customFileName) {
+    scheduleDraftSave();
+  } else {
+    clearSavedDraft();
+  }
+}
+
+function applyPreviewZoom(mode) {
+  previewZoom = mode || 'fit';
+  syncSegment(els.previewZoomSegment, previewZoom, '.zoom-opt');
+  if (!els.paperViewport) return;
+  const isA4 = latestState?.settings?.pdfStyle === 'a4';
+  const naturalWidth = isA4 ? 760 : 500;
+  els.paperViewport.style.setProperty('--paper-natural-w', `${naturalWidth}px`);
+  els.paperViewport.classList.toggle('zoom-100', previewZoom === '100');
+  els.paperViewport.classList.toggle('zoom-125', previewZoom === '125');
+}
+
+function insertSnippetAtCursor(key) {
+  const snippet = MARKDOWN_SNIPPETS[key];
+  if (!snippet) return;
+  const input = els.playgroundInput;
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  const before = input.value.slice(0, start);
+  const after = input.value.slice(end);
+  input.value = `${before}${snippet.text}${after}`;
+  const [selStart, selEnd] = snippet.selectOffset || [snippet.text.length, snippet.text.length];
+  input.focus();
+  input.setSelectionRange(start + selStart, start + selEnd);
+  updateCounter();
+  schedulePreview(true);
+  scheduleDraftSave();
+}
+
+function bindSplitResizer() {
+  if (!els.splitResizer || !els.splitCanvas) return;
+  try {
+    const saved = Number(window.localStorage.getItem(SPLIT_STORAGE_KEY));
+    if (saved >= 32 && saved <= 68) {
+      els.splitCanvas.style.setProperty('--split-left', `${saved}%`);
+    }
+  } catch {
+    // 忽略本地存储异常
+  }
+
+  let dragging = false;
+
+  els.splitResizer.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    dragging = true;
+    els.splitCanvas.classList.add('is-resizing');
+    document.body.style.cursor = 'col-resize';
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const rect = els.splitCanvas.getBoundingClientRect();
+    if (!rect.width) return;
+    const pct = Math.min(68, Math.max(32, ((e.clientX - rect.left) / rect.width) * 100));
+    els.splitCanvas.style.setProperty('--split-left', `${pct.toFixed(2)}%`);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    els.splitCanvas.classList.remove('is-resizing');
+    document.body.style.cursor = '';
+    const current = parseFloat(els.splitCanvas.style.getPropertyValue('--split-left'));
+    if (!Number.isNaN(current)) {
+      try {
+        window.localStorage.setItem(SPLIT_STORAGE_KEY, current.toFixed(2));
+      } catch {
+        // 忽略本地存储异常
+      }
+    }
+  });
+
+  els.splitResizer.addEventListener('dblclick', () => {
+    els.splitCanvas.style.setProperty('--split-left', '50%');
+    try {
+      window.localStorage.removeItem(SPLIT_STORAGE_KEY);
+    } catch {
+      // 忽略异常
+    }
+  });
 }
 
 function syncSegment(container, activeValue, selector = '.seg-opt, .mode-seg') {
@@ -168,7 +345,7 @@ function formatActiveProfile(settings, themes) {
   const themeName = (themes || []).find((t) => t.id === settings.theme)?.name || '晴空苹果蓝';
   if (settings.format === 'txt') return 'TXT · UTF-8 BOM';
   if (settings.format === 'md') return 'Markdown · 反向清洗';
-  const fmtMap = { pdf: 'PDF', docx: 'Word', html: 'HTML' };
+  const fmtMap = { pdf: 'PDF', docx: 'Word', png: '长图 PNG', html: 'HTML' };
   const orient = settings.pdfOrientation === 'landscape' ? '横向 ' : '';
   const style = settings.format === 'docx'
     ? `${orient}A4`
@@ -219,7 +396,8 @@ function renderState(state) {
   [els.pdfStyleRow, els.typographyRow, els.dialogueRow, els.tocRow, els.headerWatermarkRow].forEach((row) => {
     if (row) row.style.opacity = visualAlpha;
   });
-  els.quickStyleSegment.style.opacity = (settings.format === 'pdf' || settings.format === 'html') ? '1' : '0.35';
+  els.quickStyleSegment.style.opacity = (settings.format === 'pdf' || settings.format === 'png' || settings.format === 'html') ? '1' : '0.35';
+  applyPreviewZoom(previewZoom);
 
   for (const [elKey, settingKey] of CHECKBOX_BINDINGS) {
     els[elKey].checked = Boolean(settings[settingKey]);
@@ -271,6 +449,14 @@ function renderState(state) {
 function renderHistorySection() {
   if (!latestState) return;
   views.renderHistory(els, latestState.history || [], historyFilter, {
+    onRestore: (item) => {
+      if (!item || !item.sourceSnapshot) return;
+      const snap = item.sourceSnapshot;
+      resetPlayground(snap.text || '', snap.html || '', [], snap.customFileName || '');
+      switchTab('workspace');
+      const note = snap.imageCount > 0 ? '（原附带图片需重新拖入）' : '';
+      showToast('success', `已载入「${item.title || item.fileName}」继续编辑${note}`);
+    },
     onCopy: async (filePath) => {
       const res = await bridge.copyHistoryFile(filePath);
       showToast(res.ok ? 'success' : 'error', res.message);
@@ -568,6 +754,52 @@ function bindEvents() {
   bindSettingControls();
   bindBatchControls();
   bindDragAndDrop();
+  bindSplitResizer();
+
+  // 隐形快捷插入语法菜单
+  const closeInsertPopover = () => {
+    if (!els.insertMenuPopover) return;
+    els.insertMenuPopover.classList.add('hidden');
+    if (els.btnInsertSnippet) els.btnInsertSnippet.setAttribute('aria-expanded', 'false');
+  };
+
+  if (els.btnInsertSnippet && els.insertMenuPopover) {
+    els.btnInsertSnippet.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = els.insertMenuPopover.classList.contains('hidden');
+      els.insertMenuPopover.classList.toggle('hidden', !willOpen);
+      els.btnInsertSnippet.setAttribute('aria-expanded', String(willOpen));
+    });
+    els.insertMenuPopover.querySelectorAll('.popover-item').forEach((itemBtn) => {
+      itemBtn.addEventListener('click', () => {
+        insertSnippetAtCursor(itemBtn.dataset.snippet);
+        closeInsertPopover();
+      });
+    });
+    document.addEventListener('click', (e) => {
+      if (els.insertMenuWrap && !els.insertMenuWrap.contains(e.target)) {
+        closeInsertPopover();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeInsertPopover();
+    });
+  }
+
+  // 预览缩放切换
+  if (els.previewZoomSegment) {
+    els.previewZoomSegment.querySelectorAll('.zoom-opt').forEach((btn) => {
+      btn.addEventListener('click', () => applyPreviewZoom(btn.dataset.value));
+    });
+  }
+
+  // 临时自定义文件名实时联动预览与草稿
+  if (els.inpCustomFileName) {
+    els.inpCustomFileName.addEventListener('input', () => {
+      schedulePreview();
+      scheduleDraftSave();
+    });
+  }
 
   els.btnConvertClipboard.addEventListener('click', () => {
     withButtonLock(els.btnConvertClipboard, () => bridge.convertClipboard({ autoPaste: false }));
@@ -603,6 +835,7 @@ function bindEvents() {
     }
     updateCounter();
     schedulePreview();
+    scheduleDraftSave();
   });
 
   els.btnClearRich.addEventListener('click', () => {
@@ -650,6 +883,7 @@ function bindEvents() {
       text: els.playgroundInput.value,
       html: capturedHtml,
       images: capturedImages,
+      customFileName: els.inpCustomFileName ? els.inpCustomFileName.value.trim() : '',
       openAfter
     }));
   };
@@ -715,7 +949,13 @@ async function init() {
   renderState(await bridge.getState());
   refreshAttachments();
   updateCounter();
-  resetPlayground(window.SAMPLE_DOCUMENTS.dialogue);
+  const draft = loadSavedDraft();
+  if (draft) {
+    resetPlayground(draft.text || '', draft.html || '', [], draft.customFileName || '');
+    if (els.draftSavedHint) els.draftSavedHint.classList.remove('hidden');
+  } else {
+    resetPlayground(window.SAMPLE_DOCUMENTS.dialogue);
+  }
   await refreshDiagnostics();
 }
 

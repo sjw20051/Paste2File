@@ -1,9 +1,9 @@
 /**
- * 模块名称：五大格式文件导出、精细 PDF 控制与批量合订本调度引擎
+ * 模块名称：六大格式文件导出、高清长图 PNG、精细 PDF 控制与批量合订本调度引擎
  * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
  * 功能说明：负责将多模态内容（含隐私脱敏预处理）导出为 PDF、原生 Word (.docx)、
- *           独立离线 HTML、标准 Markdown (.md) 或防乱码 TXT 文件，并支持多文件逐个批量转档
- *           与“合并为单份带总目录合订本”两种调度模式。
+ *           高清长图 PNG (.png)、独立离线 HTML、标准 Markdown (.md) 或防乱码 TXT 文件，
+ *           并支持多文件逐个批量转档与“合并为单份带总目录合订本”两种调度模式。
  */
 
 const fs = require('fs');
@@ -34,6 +34,7 @@ const { inlineExternalImages } = require('./imageInliner');
 
 const MAX_BATCH_FILE_BYTES = 15 * 1024 * 1024;
 const MAX_LOCAL_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_SINGLE_PNG_HEIGHT = 12000;
 
 const IMAGE_EXT_TO_MIME = {
   '.png': 'image/png',
@@ -138,6 +139,93 @@ async function printHtmlToPdf(html, filePath, options = {}) {
   }
 }
 
+/**
+ * 离屏渲染高清无损长图 PNG（自动测高，超长文档按安全像素上限优雅分段输出）
+ */
+async function renderHtmlToPng(html, filePath, options = {}) {
+  const { BrowserWindow } = require('electron');
+  const pdfStyle = options.pdfStyle === 'a4' ? 'a4' : 'mobile';
+  const landscape = options.pdfOrientation === 'landscape';
+  const profile = PDF_PAGE_PROFILES[pdfStyle];
+  const viewportWidth = landscape ? profile.landscapeWidth : profile.windowWidth;
+
+  const tmpDir = path.join(path.dirname(filePath), '.tmp');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const tmpHtml = path.join(tmpDir, `png_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.html`);
+  await fs.promises.writeFile(tmpHtml, html, 'utf8');
+
+  const offscreenWin = new BrowserWindow({
+    show: false,
+    width: viewportWidth,
+    height: 900,
+    useContentSize: true,
+    frame: false,
+    transparent: false,
+    backgroundColor: '#ffffff',
+    enableLargerThanScreen: true,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      offscreen: false
+    }
+  });
+
+  const waitFrame = () => new Promise((resolve) => setTimeout(resolve, 120));
+
+  try {
+    await offscreenWin.loadFile(tmpHtml);
+    await waitFrame();
+    const measuredHeight = await offscreenWin.webContents.executeJavaScript(
+      'Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0, 320)',
+      true
+    );
+    const totalHeight = Math.max(320, Math.ceil(Number(measuredHeight) || 900));
+
+    if (totalHeight <= MAX_SINGLE_PNG_HEIGHT) {
+      offscreenWin.setContentSize(viewportWidth, totalHeight);
+      await waitFrame();
+      const shot = await offscreenWin.webContents.capturePage();
+      const pngBuffer = shot.toPNG();
+      await fs.promises.writeFile(filePath, pngBuffer);
+      const stat = await fs.promises.stat(filePath);
+      return { stat, filePath, partCount: 1, extraFiles: [] };
+    }
+
+    // 超长文档按安全高度分段导出，避免 GPU 纹理超限
+    const sliceHeight = MAX_SINGLE_PNG_HEIGHT;
+    const partCount = Math.ceil(totalHeight / sliceHeight);
+    const parsed = path.parse(filePath);
+    const createdFiles = [];
+
+    for (let idx = 0; idx < partCount; idx += 1) {
+      const yOffset = idx * sliceHeight;
+      const chunkH = Math.min(sliceHeight, totalHeight - yOffset);
+      offscreenWin.setContentSize(viewportWidth, chunkH);
+      await offscreenWin.webContents.executeJavaScript(`window.scrollTo(0, ${yOffset}); true;`, true);
+      await waitFrame();
+      const shot = await offscreenWin.webContents.capturePage();
+      const targetName = `${parsed.name}_P${idx + 1}${parsed.ext}`;
+      const partPath = idx === 0
+        ? allocateUniquePath(parsed.dir, targetName)
+        : allocateUniquePath(parsed.dir, targetName);
+      await fs.promises.writeFile(partPath, shot.toPNG());
+      createdFiles.push(partPath);
+    }
+
+    const firstStat = await fs.promises.stat(createdFiles[0]);
+    return {
+      stat: firstStat,
+      filePath: createdFiles[0],
+      partCount: createdFiles.length,
+      extraFiles: createdFiles.slice(1)
+    };
+  } finally {
+    if (!offscreenWin.isDestroyed()) offscreenWin.destroy();
+    fs.rmSync(tmpHtml, { force: true });
+  }
+}
+
 async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date()) {
   const text = String(payload.text || '');
   const rawHtml = String(payload.html || '');
@@ -148,7 +236,8 @@ async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date(
     pdfStyle: options.pdfStyle === 'a4' ? 'a4' : 'mobile',
     detectDialogue: options.detectDialogue !== false,
     createdAt: now,
-    standaloneHtml: ext === 'html'
+    standaloneHtml: ext === 'html',
+    isPngExport: ext === 'png'
   };
 
   if (!text.trim() && !rawHtml.trim() && images.length > 0) {
@@ -260,6 +349,25 @@ async function exportHtmlFile(payload, outputDir, options = {}, now = new Date()
   };
 }
 
+async function exportPngFile(payload, outputDir, options = {}, now = new Date()) {
+  fs.mkdirSync(outputDir, { recursive: true });
+  const prepared = await prepareDocumentMarkup(payload, 'png', options, now);
+  const initialPath = allocateUniquePath(outputDir, prepared.fileName);
+  const rendered = await renderHtmlToPng(prepared.html, initialPath, options);
+  return {
+    title: prepared.title,
+    fileName: path.basename(rendered.filePath),
+    filePath: rendered.filePath,
+    format: 'png',
+    pdfStyle: options.pdfStyle === 'a4' ? 'a4' : 'mobile',
+    theme: options.theme || 'fresh',
+    mode: prepared.mode,
+    sizeBytes: rendered.stat.size,
+    partCount: rendered.partCount,
+    extraFiles: rendered.extraFiles
+  };
+}
+
 async function exportPdfFile(payload, outputDir, options = {}, now = new Date()) {
   fs.mkdirSync(outputDir, { recursive: true });
   const prepared = await prepareDocumentMarkup(payload, 'pdf', options, now);
@@ -278,7 +386,7 @@ async function exportPdfFile(payload, outputDir, options = {}, now = new Date())
 }
 
 /**
- * 统一单次内容导出调度入口（自动执行隐私脱敏预处理后分发至五大格式引擎）
+ * 统一单次内容导出调度入口（自动执行隐私脱敏预处理后分发至六大格式引擎）
  */
 async function exportContent(rawPayload, outputDir, settings, now = new Date()) {
   const baseInput = typeof rawPayload === 'string' ? { text: rawPayload } : (rawPayload || {});
@@ -286,6 +394,7 @@ async function exportContent(rawPayload, outputDir, settings, now = new Date()) 
   const input = redacted.payload;
   const effectiveSettings = {
     ...settings,
+    customFileName: baseInput.customFileName || settings.customFileName || '',
     _redactHitCount: redacted.applied ? redacted.hitCount : 0
   };
 
@@ -297,6 +406,8 @@ async function exportContent(rawPayload, outputDir, settings, now = new Date()) 
     res = await exportMarkdownFile(input, outputDir, effectiveSettings, now);
   } else if (settings.format === 'docx') {
     res = await exportDocxFile(input, outputDir, effectiveSettings, now);
+  } else if (settings.format === 'png') {
+    res = await exportPngFile(input, outputDir, effectiveSettings, now);
   } else if (settings.format === 'html') {
     res = await exportHtmlFile(input, outputDir, effectiveSettings, now);
   } else {
@@ -510,6 +621,7 @@ module.exports = {
   exportTxtFile,
   exportMarkdownFile,
   exportDocxFile,
+  exportPngFile,
   exportHtmlFile,
   exportPdfFile,
   exportContent,

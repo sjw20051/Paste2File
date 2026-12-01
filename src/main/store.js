@@ -215,7 +215,7 @@ class AppStore {
       totalCount: this.history.length,
       totalChars: this.history.reduce((acc, item) => acc + (Number(item.charCount) || 0), 0),
       totalBytes: this.history.reduce((acc, item) => acc + (Number(item.sizeBytes) || 0), 0),
-      byFormat: { pdf: 0, docx: 0, html: 0, md: 0, txt: 0 },
+      byFormat: { pdf: 0, docx: 0, png: 0, html: 0, md: 0, txt: 0 },
       byMode: {}
     };
     const savedStats = readJsonSafe(this.statsPath, null);
@@ -227,6 +227,7 @@ class AppStore {
           byFormat: {
             pdf: Number(savedStats.byFormat?.pdf) || 0,
             docx: Number(savedStats.byFormat?.docx) || 0,
+            png: Number(savedStats.byFormat?.png) || 0,
             html: Number(savedStats.byFormat?.html) || 0,
             md: Number(savedStats.byFormat?.md) || 0,
             txt: Number(savedStats.byFormat?.txt) || 0

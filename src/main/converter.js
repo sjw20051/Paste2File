@@ -41,9 +41,10 @@ function normalizePayload(payload) {
   const text = String(payload?.text || '');
   const html = String(payload?.html || '');
   const images = Array.isArray(payload?.images) ? payload.images.filter(Boolean) : [];
+  const customFileName = String(payload?.customFileName || '').trim().slice(0, 64);
   const plainText = text.trim() || stripHtmlTags(html).trim();
   const hasImages = images.length > 0 || /<img[\s>]/i.test(html);
-  return { text, html, images, plainText, hasText: Boolean(plainText), hasImages };
+  return { text, html, images, customFileName, plainText, hasText: Boolean(plainText), hasImages };
 }
 
 function validateInput(input, settings, source) {
@@ -71,6 +72,7 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
   if (generated.mode === 'rich-html') notes.push('已保留原表格/图文排版');
   else if (generated.mode === 'dialogue') notes.push('已自动识别多轮对话');
   else if (generated.mode === 'image') notes.push('图片已打包转档');
+  if (generated.partCount > 1) notes.push(`超长内容已分段导出 ${generated.partCount} 张长图`);
   if (generated.redactHitCount > 0) notes.push(`已脱敏 ${generated.redactHitCount} 处`);
   const modeNote = notes.length ? `（${notes.join(' · ')}）` : '';
 
@@ -112,7 +114,27 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
   };
 }
 
-function buildHistoryRecord(generated, plainText, hasImages, durationMs = 0) {
+function buildSourceSnapshot(input) {
+  const MAX_SNAPSHOT_CHARS = 65536;
+  const text = String(input.text || '').slice(0, MAX_SNAPSHOT_CHARS);
+  const rawHtml = String(input.html || '');
+  // 跳过包含巨型内联图片的数据，避免 history.json 体积膨胀
+  const html = rawHtml.length <= MAX_SNAPSHOT_CHARS && !/data:image\/[^"']{4096,}/i.test(rawHtml)
+    ? rawHtml
+    : '';
+  if (!text && !html) return null;
+  return {
+    text,
+    html,
+    customFileName: input.customFileName || '',
+    imageCount: Array.isArray(input.images) ? input.images.length : 0,
+    truncated: String(input.text || '').length > MAX_SNAPSHOT_CHARS
+  };
+}
+
+function buildHistoryRecord(generated, input, durationMs = 0) {
+  const plainText = input.plainText || '';
+  const hasImages = Boolean(input.hasImages);
   return {
     id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     title: generated.title,
@@ -126,8 +148,10 @@ function buildHistoryRecord(generated, plainText, hasImages, durationMs = 0) {
     sizeBytes: generated.sizeBytes,
     durationMs,
     redactHitCount: generated.redactHitCount || 0,
+    partCount: generated.partCount || 1,
     createdAt: new Date().toISOString(),
-    previewText: plainText.replace(/\s+/g, ' ').slice(0, 100) || (hasImages ? '[图片文档]' : '')
+    previewText: plainText.replace(/\s+/g, ' ').slice(0, 100) || (hasImages ? '[图片文档]' : ''),
+    sourceSnapshot: buildSourceSnapshot(input)
   };
 }
 
@@ -167,7 +191,7 @@ function createConversionService({ store, onToast, onStateChange, onBeforeClipbo
     const startedAt = Date.now();
     try {
       const generated = await exportContent(input, store.outputDir, settings, new Date());
-      const record = buildHistoryRecord(generated, input.plainText, input.hasImages, Date.now() - startedAt);
+      const record = buildHistoryRecord(generated, input, Date.now() - startedAt);
       store.addHistory(record);
       cleanupOldFiles(store.outputDir, settings.cleanupDays);
 

@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
 
-const { exportPdfFile, exportDocxFile } = require('../src/main/export/fileExporter');
+const { exportPdfFile, exportDocxFile, exportPngFile } = require('../src/main/export/fileExporter');
 const { copyFileToClipboard, inspectMacPasteboard } = require('../src/main/platform/bridge');
 
 const SAMPLE_DIALOGUE = `陈晨 09:42
@@ -69,7 +69,12 @@ app.whenReady().then(async () => {
     const wordDocx = await exportDocxFile(
       { text: SAMPLE_DIALOGUE, images: [{ src: iconDataUrl, caption: '内嵌示例图' }] },
       outDir,
-      { theme: 'business', pdfOrientation: 'portrait' }
+      { theme: 'business', pdfOrientation: 'portrait', headerText: '端到端测试页眉', pdfPageNumber: 'center' }
+    );
+    const longPng = await exportPngFile(
+      { text: SAMPLE_DIALOGUE },
+      outDir,
+      { pdfStyle: 'mobile', theme: 'fresh', detectDialogue: true, customFileName: '自定义长图测试' }
     );
 
     for (const item of [dialoguePdf, richPdf, imgPdf, landscapePdf]) {
@@ -84,6 +89,18 @@ app.whenReady().then(async () => {
     const docxBuf = fs.readFileSync(wordDocx.filePath);
     assert(docxBuf[0] === 0x50 && docxBuf[1] === 0x4b, 'Invalid DOCX zip header');
     console.log(`Generated [${wordDocx.mode}] DOCX: ${wordDocx.fileName} (${docxBuf.length} bytes)`);
+
+    assert(fs.existsSync(longPng.filePath), 'PNG missing');
+    assert.strictEqual(longPng.fileName, '自定义长图测试.png', 'Custom PNG filename mismatch');
+    const pngBuf = fs.readFileSync(longPng.filePath);
+    assert(
+      pngBuf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+      'Invalid PNG header'
+    );
+    const pngW = pngBuf.readUInt32BE(16);
+    const pngH = pngBuf.readUInt32BE(20);
+    assert(pngW >= 500 && pngH >= 300, `Unexpected PNG size: ${pngW}x${pngH}`);
+    console.log(`Generated [${longPng.mode}] PNG: ${longPng.fileName} (${pngW}x${pngH}, ${pngBuf.length} bytes)`);
 
     if (process.platform === 'darwin') {
       const clipRes = await copyFileToClipboard(richPdf.filePath);

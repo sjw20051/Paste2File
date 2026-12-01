@@ -23,6 +23,7 @@ const isMac = process.platform === 'darwin';
 const FORMAT_MENU_ITEMS = [
   { value: 'pdf', label: 'PDF 文档（矢量排版、表格与公式）' },
   { value: 'docx', label: 'Word (.docx)（原生可编辑文档）' },
+  { value: 'png', label: '长图 PNG（高清无损长图，适合分享）' },
   { value: 'html', label: 'HTML 离线页（单文件流式阅读）' },
   { value: 'md', label: 'Markdown (.md)（富文本反向清洗）' },
   { value: 'txt', label: 'TXT 纯文本（体积最小，防乱码）' }

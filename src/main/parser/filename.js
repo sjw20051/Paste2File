@@ -111,14 +111,39 @@ function sanitizePrefix(prefix) {
   return cleaned;
 }
 
+function sanitizeCustomFilename(rawName) {
+  if (!rawName) return '';
+  let cleaned = String(rawName)
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim()
+    .replace(/\.(pdf|docx|png|html?|md|markdown|txt)$/i, '')
+    .replace(/[\\/:*?"<>|\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^\.+/, '')
+    .replace(/[.\s]+$/, '')
+    .trim()
+    .slice(0, 60);
+
+  if (!cleaned || WINDOWS_RESERVED_NAMES.has(cleaned.toUpperCase())) {
+    return '';
+  }
+  return cleaned;
+}
+
 /**
- * 按用户配置的命名模板生成最终文件名，兼容三种命名策略：
- * - title_time:   智能标题_月日_时分.ext
- * - date_title:   年月日_智能标题.ext
- * - prefix_title: 自定义前缀_智能标题_月日_时分.ext
+ * 按用户配置的命名模板生成最终文件名，兼容自定义临时文件名与三种自动命名策略：
+ * - customFileName: 若用户临时指定，则直接采用清洗后的自定义名称
+ * - title_time:     智能标题_月日_时分.ext
+ * - date_title:     年月日_智能标题.ext
+ * - prefix_title:   自定义前缀_智能标题_月日_时分.ext
  */
 function buildConfiguredFilename(text, ext, options = {}, now = new Date(), fallback = '长文文档') {
   const normalizedExt = String(ext || 'pdf').replace(/^\./, '').toLowerCase();
+  const customClean = sanitizeCustomFilename(options.customFileName);
+  if (customClean) {
+    return { title: customClean, fileName: `${customClean}.${normalizedExt}` };
+  }
+
   const title = extractTitle(text, fallback);
   const { stamp, dateCompact } = formatDateTime(now);
   const pattern = options.filenamePattern || 'title_time';
@@ -143,6 +168,7 @@ module.exports = {
   formatDateTime,
   escapeHtml,
   sanitizeTitleForFilename,
+  sanitizeCustomFilename,
   sanitizePrefix,
   extractTitle,
   buildSmartFilename,

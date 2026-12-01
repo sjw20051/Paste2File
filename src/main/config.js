@@ -1,7 +1,7 @@
 /**
  * 模块名称：系统全局配置与排版预设定义模块
  * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：集中定义软件身份标识、五大导出格式、苹果原生外观主题、精细 PDF 页面规格、
+ * 功能说明：集中定义软件身份标识、六大导出格式、苹果原生外观主题、精细 PDF 页面规格、
  *           隐私脱敏默认策略、剪贴板长文守卫参数、视觉主题色板与内置场景预设模板。
  */
 
@@ -56,11 +56,12 @@ const DEFAULT_SETTINGS = Object.freeze({
 });
 
 /**
- * 支持的五大输出文件格式定义
+ * 支持的六大输出文件格式定义
  */
 const FORMAT_OPTIONS = Object.freeze([
   { value: 'pdf', label: 'PDF 文档', desc: '矢量排版，保留表格、图片、公式、目录与分页版式，跨设备阅读一致' },
   { value: 'docx', label: 'Word (.docx)', desc: '纯原生生成标准 Word 文档，支持 Word / WPS / Pages 二次编辑' },
+  { value: 'png', label: '长图 PNG', desc: '高清无损长图，保留主题、表格、公式与水印，适合手机聊天与社交平台分享' },
   { value: 'html', label: 'HTML 离线页', desc: '单文件离线网页，内嵌样式与图片，浏览器直接流畅阅读' },
   { value: 'md', label: 'Markdown (.md)', desc: '把网页富文本与表格反向清洗为干净的标准 Markdown 文稿' },
   { value: 'txt', label: 'TXT 纯文本', desc: '体积最轻、UTF-8 BOM 防乱码，便于直接复制与长期归档' }

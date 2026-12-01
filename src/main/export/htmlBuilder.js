@@ -166,20 +166,31 @@ function wrapPrintDocument({
     : '';
   const watermarkHtml = buildWatermarkLayer(options.watermarkText);
   const orientLabel = options.pdfOrientation === 'landscape' ? ' · 横向' : '';
-  const formatHint = options.format === 'docx' ? 'Word (.docx) 预览' : `${options.pdfStyle === 'a4' ? 'A4 版式' : '移动阅读版'}${orientLabel}`;
+  const formatHint = options.format === 'docx'
+    ? 'Word (.docx) 预览'
+    : options.format === 'png'
+      ? `高清长图 PNG（${options.pdfStyle === 'a4' ? 'A4 宽幅' : '移动宽幅'}）`
+      : `${options.pdfStyle === 'a4' ? 'A4 版式' : '移动阅读版'}${orientLabel}`;
   const redactBadge = options._redactHitCount > 0
     ? `<span class="redact-pill">已脱敏 ${options._redactHitCount} 处</span>`
     : '';
-  const footerStamp = standaloneHtml || isPreview
+  const isPngExport = Boolean(options.isPngExport);
+  const footerStamp = standaloneHtml || isPreview || isPngExport
     ? `<footer class="doc-footer-stamp"><span>${escapeHtml(APP_DISPLAY_TITLE)}</span><span>主题：${escapeHtml(theme.name)}</span></footer>`
     : '';
-  const bodyClass = isPreview ? ' class="is-preview"' : '';
+  const bodyClasses = [];
+  if (isPreview) bodyClasses.push('is-preview');
+  if (isPngExport) bodyClasses.push('is-png-export');
+  const bodyClass = bodyClasses.length ? ` class="${bodyClasses.join(' ')}"` : '';
+  const cspMeta = isPngExport
+    ? '\n  <meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:;" />'
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />${cspMeta}
   <title>${escapeHtml(title)}</title>
   <style>:root { ${rootVars} }\n${PRINT_CSS}</style>
 </head>
@@ -333,6 +344,7 @@ function buildPreviewHtml(rawPayload = {}, settings = {}) {
     ...settings,
     isPreview: true,
     createdAt: new Date(),
+    title: String(rawPayload.customFileName || '').trim() || undefined,
     _redactHitCount: redacted.applied ? redacted.hitCount : 0
   };
 

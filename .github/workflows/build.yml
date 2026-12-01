@@ -1,16 +1,39 @@
-name: Build & Release Paste2File
+name: Build & Release 秒贴长文智能转档软件
 
 on:
-  workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      include_mobile:
+        description: '可选：同步构建旧版 Android 扩展包'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
 jobs:
+  test-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm test
+
   build-mac:
+    needs: [test-unit]
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-latest
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -24,7 +47,6 @@ jobs:
       - run: npm run build:mac-helper
       - run: npm test
       - run: npx electron tests/electron-e2e-test.js
-      - run: npx electron tests/pwa-e2e-test.js
       - run: npm run build:mac
       - uses: actions/upload-artifact@v4
         with:
@@ -33,6 +55,8 @@ jobs:
           if-no-files-found: error
 
   build-win:
+    needs: [test-unit]
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -51,7 +75,8 @@ jobs:
           path: dist/*.exe
           if-no-files-found: error
 
-  build-android:
+  build-android-optional:
+    if: github.event_name == 'workflow_dispatch' && inputs.include_mobile == true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,41 +87,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - name: Prepare Android release keystore (optional)
-        shell: bash
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
-            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-          elif [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
-            echo "::warning::ANDROID_KEYSTORE_BASE64 is not configured; release APK falls back to ephemeral debug signing and cannot upgrade in-place across versions."
-          fi
       - name: Run Android unit tests
         working-directory: mobile/android
         run: gradle testDebugUnitTest --stacktrace
       - name: Build Android Release APK
         working-directory: mobile/android
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle assembleRelease --stacktrace
-      - name: Package named APK
+      - name: Package optional APK
         run: |
           VERSION=$(node -p "require('./package.json').version")
           mkdir -p dist-android
-          cp mobile/android/app/build/outputs/apk/release/app-release.apk "dist-android/Paste2File-${VERSION}-android.apk"
-          ls -lh dist-android
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "dist-android/MiaoTie-${VERSION}-android-legacy.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: android-releases
+          name: android-optional-releases
           path: dist-android/*.apk
           if-no-files-found: error
 
   publish-release:
-    needs: [build-mac, build-win, build-android]
+    needs: [build-mac, build-win]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -105,46 +114,25 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Include signed iOS shortcuts
-        run: |
-          cp mobile/ios-shortcut/Paste2File-RichPDF.shortcut release-assets/
-          cp mobile/ios-shortcut/Paste2File-PDF.shortcut release-assets/
-          cp mobile/ios-shortcut/Paste2File-TXT.shortcut release-assets/
-          ls -lh release-assets
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           body: |
-            ## Paste2File ${{ github.ref_name }} · 安全加固、极端排版防卡死与全端一致性升级
+            ## 秒贴长文智能转档软件 ${{ github.ref_name }}
 
-            把剪贴板里的大段对话、**网页/Word/Excel 表格、图文混排、截图**，一键转为排版清爽的 **PDF** 或极简 **TXT** 小文件——**纯本地转换、零修改第三方客户端、GPLv3 开源**。
+            把剪贴板或本地长文本、富文本表格、对话记录与多图，一键排版并 100% 本地离线转为 **PDF · Word (.docx) · 高清长图 PNG · HTML · Markdown · TXT** 专业文档。
 
-            ### 本版核心修复与优化
-            - **消除高危死循环与崩溃风险（PWA & 安卓）**：支持带参数的代码围栏（如 ```` ```js title=demo ````），修复跨页超长表格单行导致的无限分页/内存溢出，安卓超长代码块与引用块改为逐行分页不再截断；
-            - **桌面端安全与图片边界加固（Mac & Windows）**：超过 20 张已内联 Data URI 图片不再误删；外链图片拦截私网/回环 IP 与跳转 SSRF；本地 `file://` 图片严格校验后缀与文件头魔数；IPC 文件操作限制在输出目录内；
-            - **细节体验修复**：修复桌面端“开机静默启动”仍弹主窗的问题；修复安卓 HTML 表格转义尖括号（如 `List<String>`）被误删及快捷入口纯图+TXT 漏检；三端手动修改正文后自动清理旧富文本缓存；
-            - **PWA 自动更新升级**：Service Worker 改为联网优先（Network-First）并保留离线兜底，安装到桌面的手机网页版可及时拿到更新。
+            ### 桌面端安装包下载
 
-            ### 1. 免安装手机网页版（iPhone & 安卓通用，打开即用）
-            👉 **https://sjw20051.github.io/Paste2File/**
-
-            ### 2. 下载各平台安装包 / 快捷指令
-
-            | 你的设备 | 下载这个文件 | 使用说明 |
+            | 操作系统 | 安装包文件 | 说明 |
             | --- | --- | --- |
-            | **Mac（M1/M2/M3/M4 苹果芯片）** | `Paste2File-*-mac-arm64.zip` | 解压后双击 `Paste2File.app` |
-            | **Mac（Intel 芯片）** | `Paste2File-*-mac-x64.zip` | 解压后双击 `Paste2File.app` |
-            | **Windows（推荐免安装绿色版）** | `Paste2File-*-win-portable-x64.exe` | 双击直接运行，无需安装 |
-            | **Windows（标准安装版）** | `Paste2File-*-win-setup-x64.exe` | 带安装向导与桌面快捷方式 |
-            | **安卓手机（原生 App）** | `Paste2File-*-android.apk` | 支持下拉开关 / 选中直转 / 矢量表格与图片转 PDF |
-            | **iPhone 快捷指令（图文表格保真版）** | `Paste2File-RichPDF.shortcut` | 推荐！原格式保留网页表格、备忘录图文与截图 |
-            | **iPhone 快捷指令（纯文美化 PDF）** | `Paste2File-PDF.shortcut` | 纯文字长对话套阅读卡片排版生成 PDF |
-            | **iPhone 快捷指令（极简 TXT）** | `Paste2File-TXT.shortcut` | 剪贴板长文一键转 TXT 分享 |
+            | **macOS（Apple Silicon M1–M4）** | `MiaoTie-*-mac-arm64.zip` | 解压后打开 `秒贴长文智能转档软件.app` |
+            | **macOS（Intel 芯片）** | `MiaoTie-*-mac-x64.zip` | 解压后打开 `秒贴长文智能转档软件.app` |
+            | **Windows（绿色便携版）** | `MiaoTie-*-win-portable-x64.exe` | 双击直接运行，无需安装 |
+            | **Windows（标准安装版）** | `MiaoTie-*-win-setup-x64.exe` | 带安装向导与快捷方式 |
 
-            > **Mac 首次打开提示**：由于开源个人软件未购买苹果商业签名，首次双击如提示“无法验证开发者”，右键点击 `Paste2File.app` → 选择「打开」即可。
+            > **macOS 首次运行提示**：未签名版本如提示“无法验证开发者”，请右键点击应用图标 → 选择「打开」即可。
           files: |
             release-assets/*.zip
             release-assets/*.exe
-            release-assets/*.apk
-            release-assets/*.shortcut

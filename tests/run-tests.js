@@ -7,6 +7,7 @@ const { pathToFileURL } = require('url');
 const {
   buildSmartFilename,
   buildConfiguredFilename,
+  sanitizeCustomFilename,
   extractTitle,
   formatTxtContent,
   escapeHtml
@@ -597,6 +598,84 @@ async function run() {
       assert.strictEqual(reloaded.redactRules.ipv4, true);
       assert.strictEqual(reloaded.clipboardGuardEnabled, true);
       assert.strictEqual(reloaded.clipboardGuardMinChars, 800);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('自定义文件名校验、Word 原生页眉页脚/公式/脚注与长图 PNG 设置持久化', () => {
+    const zlib = require('zlib');
+    assert.strictEqual(sanitizeCustomFilename('  2026_总结:终稿.pdf '), '2026_总结 终稿');
+    assert.strictEqual(sanitizeCustomFilename('CON'), '');
+    const customRes = buildConfiguredFilename('无关正文', 'png', { customFileName: '我的长图.png' }, fixedDate);
+    assert.strictEqual(customRes.fileName, '我的长图.png');
+    assert.strictEqual(customRes.title, '我的长图');
+
+    const docxText = [
+      '# 实验与公式汇报',
+      '',
+      '关键指标 $\\Delta\\Delta G^\\ddagger = -RT \\ln(k_R/k_S)$ 参见文献[^ref1]。',
+      '',
+      '```python',
+      'print("ok")',
+      '```',
+      '',
+      '[^ref1]: 测试脚注说明。'
+    ].join('\n');
+    const built = buildDocxBuffer(
+      { text: docxText },
+      { headerText: '内部评审专用', pdfPageNumber: 'right', theme: 'academic' }
+    );
+    const zipStr = built.buffer.toString('latin1');
+    assert(zipStr.includes('word/header1.xml'), '缺少 Word 原生页眉部件');
+    assert(zipStr.includes('word/footer1.xml'), '缺少 Word 原生页脚部件');
+
+    // 从 ZIP 中解压并检查 document.xml 与 footer1.xml 关键 XML 结构
+    const extractEntry = (buf, targetName) => {
+      let off = 0;
+      while (off + 30 < buf.length && buf.readUInt32LE(off) === 0x04034b50) {
+        const compSize = buf.readUInt32LE(off + 18);
+        const nameLen = buf.readUInt16LE(off + 26);
+        const extraLen = buf.readUInt16LE(off + 28);
+        const name = buf.slice(off + 30, off + 30 + nameLen).toString('utf8');
+        const dataStart = off + 30 + nameLen + extraLen;
+        const compressed = buf.slice(dataStart, dataStart + compSize);
+        if (name === targetName) return zlib.inflateRawSync(compressed).toString('utf8');
+        off = dataStart + compSize;
+      }
+      return '';
+    };
+
+    const docXml = extractEntry(built.buffer, 'word/document.xml');
+    const footerXml = extractEntry(built.buffer, 'word/footer1.xml');
+    const headerXml = extractEntry(built.buffer, 'word/header1.xml');
+    assert(docXml.includes('w:vertAlign w:val="superscript"'), '公式上标未写入 Word');
+    assert(docXml.includes('注释与脚注'), '缺少脚注尾注区块');
+    assert(docXml.includes('测试脚注说明'), '脚注内容缺失');
+    assert(docXml.includes('PYTHON'), '代码块语言头缺失');
+    assert(footerXml.includes('PAGE') && footerXml.includes('NUMPAGES'), 'Word 动态页码域缺失');
+    assert(headerXml.includes('内部评审专用'), 'Word 页眉文字缺失');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'miaotie-png-store-'));
+    try {
+      const store = new AppStore(tmpDir);
+      store.updateSettings({ format: 'png' });
+      assert.strictEqual(new AppStore(tmpDir).getSettings().format, 'png');
+      store.addHistory({
+        id: 'h_png_1',
+        title: '长图示例',
+        fileName: '长图示例.png',
+        filePath: path.join(store.outputDir, '长图示例.png'),
+        format: 'png',
+        charCount: 120,
+        sizeBytes: 4096,
+        createdAt: new Date().toISOString(),
+        sourceSnapshot: { text: '回填原文内容', html: '', customFileName: '长图示例' }
+      });
+      const stats = store.getStats();
+      assert.strictEqual(stats.byFormat.png, 1);
+      const history = store.getHistory();
+      assert.strictEqual(history[0].sourceSnapshot.text, '回填原文内容');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

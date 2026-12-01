@@ -111,17 +111,28 @@
 
       <!-- ==================== 视图 1：通栏双屏工作台 ==================== -->
       <section id="tab-workspace" class="view-panel view-workspace active">
-        <div class="split-canvas">
+        <div class="split-canvas" id="splitCanvas">
           <!-- 左半屏：无边框纯净编辑画布 -->
-          <div class="editor-column">
+          <div class="editor-column" id="editorColumn">
             <div class="pane-toolbar">
               <div class="pane-actions">
                 <button id="btnReadClipboard" class="flat-btn" type="button">读取剪贴板</button>
-                <button id="btnImportFile" class="flat-btn" type="button">导入文档</button>
+                <button id="btnImportFile" class="flat-btn" type="button">导入</button>
                 <button id="btnImportImages" class="flat-btn" type="button">插图</button>
+                <div class="insert-menu-wrap" id="insertMenuWrap">
+                  <button id="btnInsertSnippet" class="flat-btn" type="button" aria-haspopup="true" aria-expanded="false">+ 插入</button>
+                  <div id="insertMenuPopover" class="insert-popover hidden" role="menu">
+                    <button type="button" class="popover-item" data-snippet="table"><span>数据表格</span><kbd>Table</kbd></button>
+                    <button type="button" class="popover-item" data-snippet="code"><span>代码块</span><kbd>```</kbd></button>
+                    <button type="button" class="popover-item" data-snippet="formula"><span>数学 / 化学公式</span><kbd>$$</kbd></button>
+                    <button type="button" class="popover-item" data-snippet="task"><span>待办任务清单</span><kbd>[ ]</kbd></button>
+                    <button type="button" class="popover-item" data-snippet="footnote"><span>脚注引用</span><kbd>[^1]</kbd></button>
+                    <button type="button" class="popover-item" data-snippet="divider"><span>章节分割线</span><kbd>---</kbd></button>
+                  </div>
+                </div>
                 <span class="v-sep"></span>
                 <select id="selQuickSample" class="inline-select" aria-label="载入示例">
-                  <option value="">载入示例…</option>
+                  <option value="">示例…</option>
                   <option value="dialogue">对话与脱敏示例</option>
                   <option value="report">公式与脚注报告</option>
                   <option value="table">宽表对比报告</option>
@@ -144,10 +155,11 @@
             <div id="pastedImagesBar" class="image-strip hidden"></div>
 
             <div class="editor-footer">
-              <div class="format-bar">
+              <div class="footer-row footer-row-formats">
                 <div class="inline-seg" id="quickFormatSegment">
                   <button data-value="pdf" class="seg-opt active" type="button">PDF</button>
                   <button data-value="docx" class="seg-opt" type="button">Word</button>
+                  <button data-value="png" class="seg-opt" type="button">PNG</button>
                   <button data-value="html" class="seg-opt" type="button">HTML</button>
                   <button data-value="md" class="seg-opt" type="button">MD</button>
                   <button data-value="txt" class="seg-opt" type="button">TXT</button>
@@ -158,22 +170,42 @@
                 </div>
               </div>
 
-              <div class="export-actions">
-                <button id="btnPreviewConvert" class="action-btn" type="button" title="生成并直接打开预览">预览</button>
-                <button id="btnCopyConvert" class="action-btn action-primary" type="button">生成并复制</button>
+              <div class="footer-row footer-row-export">
+                <input
+                  id="inpCustomFileName"
+                  type="text"
+                  class="filename-inline-input"
+                  maxlength="60"
+                  placeholder="自定义文件名（留空则自动智能命名）"
+                  title="临时指定本次导出文件名，无需写扩展名；留空则按智能规则命名"
+                />
+                <div class="export-actions">
+                  <button id="btnPreviewConvert" class="action-btn" type="button" title="生成并直接打开预览">预览</button>
+                  <button id="btnCopyConvert" class="action-btn action-primary" type="button">生成并复制</button>
+                </div>
               </div>
             </div>
           </div>
 
+          <!-- 可拖拽分栏细线（双击恢复 50/50） -->
+          <div id="splitResizer" class="split-resizer" role="separator" aria-orientation="vertical" title="左右拖动调节栏宽，双击恢复均分"></div>
+
           <!-- 右半屏：实时成稿纸张画布 -->
-          <div class="preview-column">
+          <div class="preview-column" id="previewColumn">
             <div class="pane-toolbar preview-toolbar">
               <span id="previewTitleHint" class="preview-doc-title">实时成稿预览</span>
-              <span id="detectedModeBadge" class="preview-mode-text">等待输入</span>
+              <div class="preview-toolbar-right">
+                <span id="detectedModeBadge" class="preview-mode-text">等待输入</span>
+                <div class="zoom-seg" id="previewZoomSegment" role="group" aria-label="预览缩放">
+                  <button data-value="fit" class="zoom-opt active" type="button">适应</button>
+                  <button data-value="100" class="zoom-opt" type="button">100%</button>
+                  <button data-value="125" class="zoom-opt" type="button">125%</button>
+                </div>
+              </div>
             </div>
 
-            <div class="paper-viewport">
-              <div class="paper-sheet">
+            <div class="paper-viewport" id="paperViewport">
+              <div class="paper-sheet" id="paperSheet">
                 <iframe
                   id="livePreviewFrame"
                   class="preview-frame"
@@ -197,6 +229,7 @@
             <span id="metricReadTime">0 分钟</span>
             <span class="dot-sep">·</span>
             <span id="metricRedact">敏感项 0</span>
+            <span id="draftSavedHint" class="draft-hint hidden">· 草稿已存</span>
           </div>
           <div class="status-right">
             <span>常驻<span id="trayLocationHint">顶部菜单栏</span> · 热键 <strong id="inlineHotkeyText">⌘ ⇧ V</strong></span>
@@ -232,6 +265,7 @@
                 <div class="inline-seg" id="formatSegment">
                   <button data-value="pdf" class="seg-opt active" type="button">PDF</button>
                   <button data-value="docx" class="seg-opt" type="button">Word</button>
+                  <button data-value="png" class="seg-opt" type="button">PNG</button>
                   <button data-value="html" class="seg-opt" type="button">HTML</button>
                   <button data-value="md" class="seg-opt" type="button">MD</button>
                   <button data-value="txt" class="seg-opt" type="button">TXT</button>
@@ -330,7 +364,7 @@
               <div class="pref-row">
                 <div class="pref-copy">
                   <span class="pref-label">开启导出与预览自动脱敏</span>
-                  <span class="pref-hint">对全部 5 种导出格式与实时预览即时打码生效</span>
+                  <span class="pref-hint">对全部 6 种导出格式与实时预览即时打码生效</span>
                 </div>
                 <label class="mac-switch"><input type="checkbox" id="chkRedactEnabled" /><span></span></label>
               </div>
@@ -416,7 +450,7 @@
             <div class="summary-sep"></div>
             <div class="summary-item"><span class="summary-k">目录现存</span><strong id="statDiskFiles" class="summary-v">0 个</strong><span id="statDiskBytes" class="summary-sub">0 B</span></div>
             <div class="summary-sep"></div>
-            <div class="summary-item summary-wide"><span class="summary-k">格式分布</span><span id="statFormatSplit" class="summary-sub">PDF 0 · Word 0 · HTML 0 · MD 0 · TXT 0</span></div>
+            <div class="summary-item summary-wide"><span class="summary-k">格式分布</span><span id="statFormatSplit" class="summary-sub">PDF 0 · Word 0 · PNG 0 · HTML 0 · MD 0 · TXT 0</span></div>
           </div>
 
           <div class="action-bar-row">
@@ -425,6 +459,7 @@
               <button data-value="all" class="seg-opt active" type="button">全部</button>
               <button data-value="pdf" class="seg-opt" type="button">PDF</button>
               <button data-value="docx" class="seg-opt" type="button">Word</button>
+              <button data-value="png" class="seg-opt" type="button">PNG</button>
               <button data-value="html" class="seg-opt" type="button">HTML</button>
               <button data-value="md" class="seg-opt" type="button">MD</button>
               <button data-value="txt" class="seg-opt" type="button">TXT</button>
