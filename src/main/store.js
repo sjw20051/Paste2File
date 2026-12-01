@@ -283,6 +283,22 @@ class AppStore {
     return this.getHistory();
   }
 
+  updateHistoryItem(id, patch = {}) {
+    const idx = this.history.findIndex((item) => item.id === id);
+    if (idx === -1) return null;
+    this.history[idx] = {
+      ...this.history[idx],
+      ...patch,
+      id: this.history[idx].id,
+      updatedAt: new Date().toISOString()
+    };
+    // 将刚修改更新的记录提到顶部，方便快速取用
+    const [updated] = this.history.splice(idx, 1);
+    this.history.unshift(updated);
+    writeJsonFile(this.historyPath, this.history);
+    return updated;
+  }
+
   deleteHistoryItem(id) {
     const idx = this.history.findIndex((item) => item.id === id);
     if (idx === -1) return null;

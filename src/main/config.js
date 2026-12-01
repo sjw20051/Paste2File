@@ -442,7 +442,7 @@ const HISTORY_LIMIT = 100;
 const CUSTOM_TEMPLATE_LIMIT = 12;
 const CLEANUP_DAY_OPTIONS = Object.freeze([0, 7, 30, 90]);
 const GUARD_THRESHOLD_OPTIONS = Object.freeze([200, 400, 800, 1500]);
-const SUPPORTED_IMPORT_EXTENSIONS = Object.freeze(['.txt', '.md', '.markdown', '.html', '.htm']);
+const SUPPORTED_IMPORT_EXTENSIONS = Object.freeze(['.txt', '.md', '.markdown', '.html', '.htm', '.docx']);
 const SUPPORTED_IMAGE_EXTENSIONS = Object.freeze(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']);
 
 /**

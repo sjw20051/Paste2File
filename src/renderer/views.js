@@ -11,6 +11,7 @@ window.DesktopViews = (() => {
     'rich-html': '图文表格',
     markdown: '结构长文',
     image: '图片转档',
+    edited: '精修成稿',
     text: '纯文本'
   };
 
@@ -424,7 +425,7 @@ window.DesktopViews = (() => {
       const missingText = item.exists ? '' : ' · 已清理';
       const meta = `${formatTime(item.createdAt)} · ${modeText}${(item.charCount || 0).toLocaleString('zh-CN')} 字 · ${formatBytes(item.sizeBytes)}${redactText}${missingText}`;
       const disabled = !item.exists;
-      const canRestore = Boolean(item.sourceSnapshot && (item.sourceSnapshot.text || item.sourceSnapshot.html));
+      const canRestore = Boolean(item.sourceSnapshot && (item.sourceSnapshot.text || item.sourceSnapshot.html || item.sourceSnapshot.editedHtml));
 
       els.historyList.appendChild(
         el(

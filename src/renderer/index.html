@@ -263,10 +263,22 @@
               <textarea
                 id="playgroundInput"
                 class="raw-editor"
-                placeholder="在此输入或粘贴长文、多轮对话、网页表格或截图&#10;也可直接将 .txt / .md / .html 文件与图片拖入窗口，或按 ⌘K 呼出快捷命令"
+                placeholder="在此输入或粘贴长文、多轮对话、网页表格或截图&#10;也可直接将 .txt / .md / .html / .docx 文档与图片拖入窗口，或按 ⌘K 呼出快捷命令"
               ></textarea>
 
               <div id="pastedImagesBar" class="image-strip hidden"></div>
+
+              <!-- 历史文档二次修改提示条（仅在从历史载入编辑时显示） -->
+              <div id="overwriteBanner" class="overwrite-banner hidden">
+                <span class="overwrite-copy">
+                  <span class="overwrite-dot"></span>
+                  <span>正在改稿：<strong id="overwriteTargetName"></strong></span>
+                </span>
+                <div class="overwrite-actions">
+                  <button id="btnOverwriteTarget" class="mini-accent-btn" type="button" title="直接覆盖更新原已生成文件并同步历史记录">覆盖更新原文件</button>
+                  <button id="btnCancelOverwrite" class="flat-btn flat-muted" type="button" title="取消关联，改为另存新文档">转为新建</button>
+                </div>
+              </div>
 
               <div class="editor-footer">
                 <div class="footer-row">
@@ -304,17 +316,80 @@
             <!-- 可拖拽分栏细线（双击恢复 50/50） -->
             <div id="splitResizer" class="split-resizer" role="separator" aria-orientation="vertical" title="左右拖动调节栏宽，双击恢复均分"></div>
 
-            <!-- 右半屏：实时成稿纸张画布 -->
+            <!-- 右半屏：实时成稿与可视化精修纸张画布 -->
             <div class="preview-column" id="previewColumn">
               <div class="pane-toolbar preview-toolbar">
                 <span id="previewTitleHint" class="preview-doc-title">实时成稿预览</span>
                 <div class="preview-toolbar-right">
                   <span id="detectedModeBadge" class="mode-tag">等待输入</span>
+
+                  <div class="meta-popover-wrap" id="docMetaPopoverWrap">
+                    <button id="btnDocMetaPopover" class="preview-pill-btn" type="button" aria-haspopup="true" aria-expanded="false" title="自定义当前单篇文档的标题、作者署名、元信息与水印">文档信息</button>
+                    <div id="docMetaPopover" class="glass-popover doc-meta-popover hidden" role="dialog" aria-label="单篇文档信息定制">
+                      <div class="popover-head">
+                        <div>
+                          <div class="popover-title">单篇文档信息定制</div>
+                          <div class="popover-sub">仅作用于当前成稿，不改变全局默认设置</div>
+                        </div>
+                        <button id="btnResetDocMeta" class="flat-btn flat-muted" type="button">重置</button>
+                      </div>
+                      <div class="doc-meta-form">
+                        <label class="meta-field">
+                          <span>自定义主标题</span>
+                          <input id="inpDocCustomTitle" type="text" class="native-input" maxlength="80" placeholder="留空则按正文智能提取" />
+                        </label>
+                        <label class="meta-field">
+                          <span>副标题 / 作者署名</span>
+                          <input id="inpDocSubtitle" type="text" class="native-input" maxlength="120" placeholder="例如：作者：陈晨 · 内部评审终稿" />
+                        </label>
+                        <div class="meta-two-col">
+                          <label class="meta-field">
+                            <span>单篇页眉</span>
+                            <input id="inpDocCustomHeader" type="text" class="native-input" maxlength="40" placeholder="留空随全局" />
+                          </label>
+                          <label class="meta-field">
+                            <span>单篇水印</span>
+                            <input id="inpDocCustomWatermark" type="text" class="native-input" maxlength="32" placeholder="填 NONE 可隐藏" />
+                          </label>
+                        </div>
+                        <div class="meta-switch-row">
+                          <span>显示生成时间与字数信息</span>
+                          <label class="mac-switch"><input type="checkbox" id="chkDocShowMeta" checked /><span></span></label>
+                        </div>
+                        <div class="meta-switch-row">
+                          <span>显示底部软件落款</span>
+                          <label class="mac-switch"><input type="checkbox" id="chkDocShowFooter" checked /><span></span></label>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button id="btnToggleVisualEdit" class="preview-pill-btn" type="button" aria-pressed="false" title="开启后可直接在右侧成稿上修改文字、表格单元格并加粗高亮">精修成稿</button>
+
                   <div class="zoom-seg" id="previewZoomSegment" role="group" aria-label="预览缩放">
                     <button data-value="fit" class="zoom-opt active" type="button">适应</button>
                     <button data-value="100" class="zoom-opt" type="button">100%</button>
                     <button data-value="125" class="zoom-opt" type="button">125%</button>
                   </div>
+                </div>
+              </div>
+
+              <!-- 可视化精修毛玻璃格式化条（仅在开启精修成稿时展开） -->
+              <div id="visualEditBar" class="visual-edit-bar hidden">
+                <div class="vedit-tools">
+                  <button type="button" class="vedit-btn" data-cmd="bold" title="加粗"><strong>B</strong></button>
+                  <button type="button" class="vedit-btn" data-cmd="italic" title="斜体"><em>I</em></button>
+                  <button type="button" class="vedit-btn" data-cmd="underline" title="下划线"><u>U</u></button>
+                  <button type="button" class="vedit-btn" data-cmd="strikeThrough" title="删除线"><s>S</s></button>
+                  <button type="button" class="vedit-btn vedit-mark" data-cmd="highlight" title="荧光高亮">高亮</button>
+                  <button type="button" class="vedit-btn" data-cmd="removeFormat" title="清除选中文字格式">清除</button>
+                  <span class="v-sep"></span>
+                  <button type="button" class="vedit-btn" data-cmd="undo" title="撤销">↩</button>
+                  <button type="button" class="vedit-btn" data-cmd="redo" title="重做">↪</button>
+                </div>
+                <div class="vedit-status">
+                  <span id="visualEditStateBadge" class="vedit-state-text">点击右侧任意文字或表格即可直接修改</span>
+                  <button id="btnResetVisualEdits" class="flat-btn flat-danger hidden" type="button">还原为左侧原文</button>
                 </div>
               </div>
 
@@ -324,7 +399,7 @@
                     id="livePreviewFrame"
                     class="preview-frame"
                     title="实时排版预览"
-                    sandbox=""
+                    sandbox="allow-same-origin"
                   ></iframe>
                 </div>
               </div>
@@ -715,7 +790,7 @@
   <div id="dropOverlay" class="drop-overlay hidden" aria-hidden="true">
     <div class="drop-sheet">
       <div class="drop-title">松开即可导入秒贴</div>
-      <div class="drop-sub">支持 .txt / .md / .html 文档与本地图片</div>
+      <div class="drop-sub">支持 .txt / .md / .html / .docx 文档与本地图片</div>
     </div>
   </div>
 

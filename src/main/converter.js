@@ -40,11 +40,27 @@ function readClipboardContent() {
 function normalizePayload(payload) {
   const text = String(payload?.text || '');
   const html = String(payload?.html || '');
+  const editedHtml = String(payload?.editedHtml || '').trim();
   const images = Array.isArray(payload?.images) ? payload.images.filter(Boolean) : [];
   const customFileName = String(payload?.customFileName || '').trim().slice(0, 64);
-  const plainText = text.trim() || stripHtmlTags(html).trim();
-  const hasImages = images.length > 0 || /<img[\s>]/i.test(html);
-  return { text, html, images, customFileName, plainText, hasText: Boolean(plainText), hasImages };
+  const docOverrides = payload?.docOverrides && typeof payload.docOverrides === 'object' ? payload.docOverrides : {};
+  const overwriteTarget = payload?.overwriteTarget && typeof payload.overwriteTarget === 'object'
+    ? payload.overwriteTarget
+    : null;
+  const plainText = (editedHtml ? stripHtmlTags(editedHtml).trim() : '') || text.trim() || stripHtmlTags(html).trim();
+  const hasImages = images.length > 0 || /<img[\s>]/i.test(html) || /<img[\s>]/i.test(editedHtml);
+  return {
+    text,
+    html,
+    editedHtml,
+    images,
+    customFileName,
+    docOverrides,
+    overwriteTarget,
+    plainText,
+    hasText: Boolean(plainText),
+    hasImages
+  };
 }
 
 function validateInput(input, settings, source) {
@@ -69,17 +85,20 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
   const sizeText = formatBytes(generated.sizeBytes);
   const pasteKey = getPasteKeyLabel();
   const notes = [];
-  if (generated.mode === 'rich-html') notes.push('已保留原表格/图文排版');
+  if (generated.mode === 'edited') notes.push('已应用右侧成稿精修');
+  else if (generated.mode === 'rich-html') notes.push('已保留原表格/图文排版');
   else if (generated.mode === 'dialogue') notes.push('已自动识别多轮对话');
   else if (generated.mode === 'image') notes.push('图片已打包转档');
+  if (generated.overwritten) notes.push('已覆盖更新原文件');
   if (generated.partCount > 1) notes.push(`超长内容已分段导出 ${generated.partCount} 张长图`);
   if (generated.redactHitCount > 0) notes.push(`已脱敏 ${generated.redactHitCount} 处`);
   const modeNote = notes.length ? `（${notes.join(' · ')}）` : '';
 
+  const verb = generated.overwritten ? '已覆盖更新' : '已生成';
   if (openAfter) {
     return {
       level: 'success',
-      message: `已生成 ${generated.fileName}（${sizeText}）${modeNote}，已打开预览并放入剪贴板。`
+      message: `${verb} ${generated.fileName}（${sizeText}）${modeNote}，已打开预览并放入剪贴板。`
     };
   }
   if (bridge.pasted) {
@@ -87,7 +106,7 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
       level: 'success',
       notifyTitle: '秒贴已转为文件并粘贴',
       notifyBody: `${generated.fileName}（${sizeText}）`,
-      message: `已生成 ${generated.fileName}（${sizeText}）${modeNote}并自动粘贴到当前窗口。`
+      message: `${verb} ${generated.fileName}（${sizeText}）${modeNote}并自动粘贴到当前窗口。`
     };
   }
   if (bridge.copied && bridge.reason === 'NO_ACCESSIBILITY') {
@@ -95,15 +114,15 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
       level: 'success',
       notifyTitle: '文件已放入剪贴板',
       notifyBody: `请按一次 ${pasteKey} 粘贴 ${generated.fileName}`,
-      message: `已生成 ${generated.fileName}（${sizeText}）${modeNote}并放入剪贴板，请按一次 ${pasteKey} 粘贴。`
+      message: `${verb} ${generated.fileName}（${sizeText}）${modeNote}并放入剪贴板，请按一次 ${pasteKey} 粘贴。`
     };
   }
   if (bridge.copied) {
     return {
       level: 'success',
-      notifyTitle: '文件已放入剪贴板',
+      notifyTitle: generated.overwritten ? '原文件已覆盖更新' : '文件已放入剪贴板',
       notifyBody: `${generated.fileName}（${sizeText}），按 ${pasteKey} 粘贴发送`,
-      message: `已生成 ${generated.fileName}（${sizeText}）${modeNote}并放入剪贴板，按 ${pasteKey} 即可发送。`
+      message: `${verb} ${generated.fileName}（${sizeText}）${modeNote}并放入剪贴板，按 ${pasteKey} 即可发送。`
     };
   }
   return {
@@ -118,15 +137,21 @@ function buildSourceSnapshot(input) {
   const MAX_SNAPSHOT_CHARS = 65536;
   const text = String(input.text || '').slice(0, MAX_SNAPSHOT_CHARS);
   const rawHtml = String(input.html || '');
+  const rawEdited = String(input.editedHtml || '');
   // 跳过包含巨型内联图片的数据，避免 history.json 体积膨胀
   const html = rawHtml.length <= MAX_SNAPSHOT_CHARS && !/data:image\/[^"']{4096,}/i.test(rawHtml)
     ? rawHtml
     : '';
-  if (!text && !html) return null;
+  const editedHtml = rawEdited.length <= MAX_SNAPSHOT_CHARS && !/data:image\/[^"']{4096,}/i.test(rawEdited)
+    ? rawEdited
+    : '';
+  if (!text && !html && !editedHtml) return null;
   return {
     text,
     html,
+    editedHtml,
     customFileName: input.customFileName || '',
+    docOverrides: input.docOverrides && typeof input.docOverrides === 'object' ? input.docOverrides : {},
     imageCount: Array.isArray(input.images) ? input.images.length : 0,
     truncated: String(input.text || '').length > MAX_SNAPSHOT_CHARS
   };
@@ -190,9 +215,44 @@ function createConversionService({ store, onToast, onStateChange, onBeforeClipbo
     busy = true;
     const startedAt = Date.now();
     try {
-      const generated = await exportContent(input, store.outputDir, settings, new Date());
+      const exportPayload = { ...input };
+      if (input.overwriteTarget && input.overwriteTarget.filePath) {
+        const fs = require('fs');
+        const path = require('path');
+        try {
+          const realRoot = fs.realpathSync(store.outputDir);
+          const candidate = path.resolve(input.overwriteTarget.filePath);
+          const candidateDir = fs.existsSync(path.dirname(candidate)) ? fs.realpathSync(path.dirname(candidate)) : '';
+          if (candidateDir === realRoot) {
+            exportPayload.overwriteFilePath = path.join(realRoot, path.basename(candidate));
+          }
+        } catch {
+          // 路径越界或不可用时自动退回新建唯一文件
+        }
+      }
+
+      const generated = await exportContent(exportPayload, store.outputDir, settings, new Date());
       const record = buildHistoryRecord(generated, input, Date.now() - startedAt);
-      store.addHistory(record);
+      if (generated.overwritten && input.overwriteTarget?.id) {
+        const updated = store.updateHistoryItem(input.overwriteTarget.id, {
+          title: record.title,
+          fileName: record.fileName,
+          filePath: record.filePath,
+          format: record.format,
+          pdfStyle: record.pdfStyle,
+          theme: record.theme,
+          mode: record.mode,
+          charCount: record.charCount,
+          sizeBytes: record.sizeBytes,
+          durationMs: record.durationMs,
+          redactHitCount: record.redactHitCount,
+          previewText: record.previewText,
+          sourceSnapshot: record.sourceSnapshot
+        });
+        if (!updated) store.addHistory(record);
+      } else {
+        store.addHistory(record);
+      }
       cleanupOldFiles(store.outputDir, settings.cleanupDays);
 
       if (typeof onBeforeClipboardWrite === 'function') onBeforeClipboardWrite();

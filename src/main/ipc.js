@@ -63,8 +63,11 @@ function registerConversionHandlers(ipcMain, store, converter, getMainWindow) {
       {
         text: payload.text || '',
         html: payload.html || '',
+        editedHtml: payload.editedHtml || '',
         images: Array.isArray(payload.images) ? payload.images : [],
-        customFileName: payload.customFileName || ''
+        customFileName: payload.customFileName || '',
+        docOverrides: payload.docOverrides && typeof payload.docOverrides === 'object' ? payload.docOverrides : {},
+        overwriteTarget: payload.overwriteTarget && typeof payload.overwriteTarget === 'object' ? payload.overwriteTarget : null
       },
       {
         autoPaste: false,
@@ -91,7 +94,8 @@ function registerConversionHandlers(ipcMain, store, converter, getMainWindow) {
 
 function registerDialogHandlers(ipcMain, dialog, getMainWindow) {
   const docFilters = [
-    { name: '支持的文档文件', extensions: ['txt', 'md', 'markdown', 'html', 'htm'] },
+    { name: '支持的文档文件', extensions: ['txt', 'md', 'markdown', 'html', 'htm', 'docx'] },
+    { name: 'Word 文档 (.docx)', extensions: ['docx'] },
     { name: 'Markdown / 文本文件', extensions: ['md', 'markdown', 'txt'] },
     { name: 'HTML 网页文件', extensions: ['html', 'htm'] }
   ];

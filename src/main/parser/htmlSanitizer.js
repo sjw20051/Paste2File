@@ -10,12 +10,26 @@ const { detectDialogueTurns } = require('./dialogue');
 
 const ALLOWED_TAGS = new Set([
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
-  'img', 'figure', 'figcaption',
+  'img', 'figure', 'figcaption', 'nav',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'p', 'div', 'section', 'article', 'span', 'br', 'hr',
   'strong', 'b', 'em', 'i', 'u', 's', 'del', 'mark', 'sup', 'sub', 'small',
   'ul', 'ol', 'li', 'dl', 'dt', 'dd',
   'blockquote', 'pre', 'code', 'a'
+]);
+
+/**
+ * 成稿可视化精修模式允许保留的受控内部排版类名白名单
+ */
+const SAFE_EDITOR_CLASSES = new Set([
+  'doc-body', 'rich-body', 'dialogue-list', 'turn-card', 'role-user', 'role-ai', 'role-third', 'role-note',
+  'turn-header', 'speaker-badge', 'turn-time', 'turn-body',
+  'doc-toc', 'doc-toc-title', 'doc-toc-list', 'toc-lv-1', 'toc-lv-2', 'toc-lv-3', 'toc-lv-4',
+  'table-wrap', 'code-wrap', 'code-lang', 'divider',
+  'md-h1', 'md-h2', 'md-h3', 'md-h4',
+  'task-list', 'task-item', 'task-done', 'task-box', 'checked', 'task-text',
+  'math-block', 'math-inline', 'math-frac', 'math-num', 'math-den', 'math-sqrt', 'math-radicand', 'math-text',
+  'fn-ref', 'footnotes', 'footnotes-title', 'img-missing'
 ]);
 
 const VOID_TAGS = new Set(['br', 'hr', 'img', 'col']);
@@ -71,15 +85,29 @@ function extractTextAlign(name, value) {
   return null;
 }
 
-function filterAttributes(tagName, rawAttrs) {
+function filterAttributes(tagName, rawAttrs, preserveEditorClasses = false) {
   if (!rawAttrs || !rawAttrs.trim()) return '';
   const kept = [];
   let textAlign = null;
+  let safeClasses = [];
 
   for (const match of rawAttrs.matchAll(ATTR_RE)) {
     const name = match[1].toLowerCase();
     const val = match[2] ?? match[3] ?? match[4] ?? '';
-    if (name.startsWith('on')) continue;
+    if (name.startsWith('on') || name === 'contenteditable' || name === 'spellcheck') continue;
+
+    if (preserveEditorClasses && name === 'class') {
+      safeClasses = val
+        .split(/\s+/)
+        .map((c) => c.trim())
+        .filter((c) => SAFE_EDITOR_CLASSES.has(c));
+      continue;
+    }
+
+    if (preserveEditorClasses && name === 'id' && /^(?:sec|fn|fnref)-[a-zA-Z0-9_-]{1,24}$/.test(val.trim())) {
+      kept.push(`id="${escapeHtml(val.trim())}"`);
+      continue;
+    }
 
     if ((tagName === 'td' || tagName === 'th') && (name === 'colspan' || name === 'rowspan')) {
       const span = parseInt(val, 10);
@@ -102,7 +130,9 @@ function filterAttributes(tagName, rawAttrs) {
 
     if (tagName === 'a' && name === 'href') {
       const href = val.trim();
-      if (/^https?:\/\//i.test(href)) kept.push(`href="${escapeHtml(href)}"`);
+      if (/^https?:\/\//i.test(href) || (preserveEditorClasses && /^#(?:sec|fn|fnref)-[a-zA-Z0-9_-]{1,24}$/.test(href))) {
+        kept.push(`href="${escapeHtml(href)}"`);
+      }
       continue;
     }
 
@@ -110,6 +140,7 @@ function filterAttributes(tagName, rawAttrs) {
     if (align) textAlign = align;
   }
 
+  if (safeClasses.length) kept.unshift(`class="${safeClasses.join(' ')}"`);
   if (textAlign) kept.push(`style="text-align:${textAlign}"`);
   return kept.length ? ` ${kept.join(' ')}` : '';
 }
@@ -129,7 +160,7 @@ function sanitizeRichHtml(rawHtml) {
     if (!ALLOWED_TAGS.has(tag)) return '';
     if (full.startsWith('</')) return `</${tag}>`;
 
-    const attrs = filterAttributes(tag, rawAttrs);
+    const attrs = filterAttributes(tag, rawAttrs, false);
     if (tag === 'img' && !attrs.includes('src=')) return '';
     return VOID_TAGS.has(tag) ? `<${tag}${attrs} />` : `<${tag}${attrs}>`;
   });
@@ -140,8 +171,38 @@ function sanitizeRichHtml(rawHtml) {
     .trim();
 }
 
+/**
+ * 对用户在右侧可视化成稿区直接修改后的 HTML 执行严格白名单净化，
+ * 保留安全排版类名（对话卡片、表格、公式、任务清单、脚注、高亮），清除所有脚本与编辑态属性。
+ */
+function sanitizeEditedDocumentHtml(rawHtml) {
+  let html = String(rawHtml || '');
+  const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  if (bodyMatch) html = bodyMatch[1];
+
+  // 将浏览器 contenteditable 产生的高亮 span 统一规范为 <mark>
+  html = html
+    .replace(/<span[^>]*style="[^"]*background-color\s*:\s*(?:rgb\(\s*254,\s*240,\s*138\s*\)|#fef08a|yellow)[^"]*"[^>]*>([\s\S]*?)<\/span>/gi, '<mark>$1</mark>')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style|iframe|object|embed|form|input|button|select|textarea|noscript|head|title|meta|link|svg)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(meta|link|base|input|source|track)[^>]*\/?>/gi, '');
+
+  html = html.replace(/<\/?([a-zA-Z0-9]+)([^>]*)>/g, (full, rawTag, rawAttrs) => {
+    const tag = rawTag.toLowerCase();
+    if (!ALLOWED_TAGS.has(tag)) return '';
+    if (full.startsWith('</')) return `</${tag}>`;
+
+    const attrs = filterAttributes(tag, rawAttrs, true);
+    if (tag === 'img' && !attrs.includes('src=')) return '';
+    return VOID_TAGS.has(tag) ? `<${tag}${attrs} />` : `<${tag}${attrs}>`;
+  });
+
+  return html.trim();
+}
+
 module.exports = {
   stripHtmlTags,
   shouldUseRichHtml,
-  sanitizeRichHtml
+  sanitizeRichHtml,
+  sanitizeEditedDocumentHtml
 };

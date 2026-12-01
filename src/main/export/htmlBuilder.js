@@ -17,7 +17,12 @@ const {
 const { formatDateTime, escapeHtml, extractTitle } = require('../parser/filename');
 const { detectDialogueTurns, resolveSpeakerRole } = require('../parser/dialogue');
 const { renderMarkdownBlocks } = require('../parser/markdown');
-const { stripHtmlTags, shouldUseRichHtml, sanitizeRichHtml } = require('../parser/htmlSanitizer');
+const {
+  stripHtmlTags,
+  shouldUseRichHtml,
+  sanitizeRichHtml,
+  sanitizeEditedDocumentHtml
+} = require('../parser/htmlSanitizer');
 const { redactPayload } = require('../parser/redactor');
 const { buildMarkdownDocument } = require('../parser/htmlToMarkdown');
 
@@ -150,6 +155,17 @@ function renderImageFigures(imageItems = [], altPrefix = '附带图片') {
     .join('\n');
 }
 
+function resolveEffectiveDocOverrides(options = {}) {
+  const ov = options.docOverrides && typeof options.docOverrides === 'object' ? options.docOverrides : {};
+  const customTitle = String(ov.customTitle || '').trim().slice(0, 80);
+  const subtitle = String(ov.subtitle || '').trim().slice(0, 120);
+  const showMeta = ov.showMeta !== false;
+  const showFooter = ov.showFooter !== false;
+  const customHeader = String(ov.customHeader || '').trim().slice(0, 40);
+  const customWatermark = String(ov.customWatermark || '').trim().slice(0, 32);
+  return { customTitle, subtitle, showMeta, showFooter, customHeader, customWatermark };
+}
+
 function wrapPrintDocument({
   title,
   badge,
@@ -162,12 +178,17 @@ function wrapPrintDocument({
 }) {
   const rootVars = serializeTokenVars(options);
   const theme = resolveThemePreset(options.theme);
+  const overrides = resolveEffectiveDocOverrides(options);
+  const finalTitle = overrides.customTitle || title;
   const metaMarkup = metaItems.map((item) => `<span>${escapeHtml(item)}</span>`).join('');
-  const headerText = String(options.headerText || '').trim();
+  const headerText = overrides.customHeader || String(options.headerText || '').trim();
   const customHeaderHtml = headerText
     ? `<div class="doc-custom-header"><span>${escapeHtml(headerText)}</span><span>${escapeHtml(formattedTime)}</span></div>`
     : '';
-  const watermarkHtml = buildWatermarkLayer(options.watermarkText);
+  const effectiveWatermark = overrides.customWatermark === 'NONE'
+    ? ''
+    : (overrides.customWatermark || options.watermarkText);
+  const watermarkHtml = buildWatermarkLayer(effectiveWatermark);
   const orientLabel = options.pdfOrientation === 'landscape' ? ' · 横向' : '';
   const formatHint = options.format === 'docx'
     ? 'Word (.docx) 预览'
@@ -178,7 +199,13 @@ function wrapPrintDocument({
     ? `<span class="redact-pill">已脱敏 ${options._redactHitCount} 处</span>`
     : '';
   const isPngExport = Boolean(options.isPngExport);
-  const footerStamp = standaloneHtml || isPreview || isPngExport
+  const subtitleHtml = overrides.subtitle
+    ? `<div class="doc-subtitle" data-editable-subtitle="true">${escapeHtml(overrides.subtitle)}</div>`
+    : '';
+  const metaRowHtml = overrides.showMeta
+    ? `<div class="doc-meta"><span>生成时间：${escapeHtml(formattedTime)}</span>${metaMarkup}</div>`
+    : '';
+  const footerStamp = overrides.showFooter && (standaloneHtml || isPreview || isPngExport)
     ? `<footer class="doc-footer-stamp"><span>${escapeHtml(APP_DISPLAY_TITLE)}</span><span>主题：${escapeHtml(theme.name)}</span></footer>`
     : '';
   const bodyClasses = [];
@@ -194,7 +221,7 @@ function wrapPrintDocument({
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />${cspMeta}
-  <title>${escapeHtml(title)}</title>
+  <title>${escapeHtml(finalTitle)}</title>
   <style>:root { ${rootVars} }\n${PRINT_CSS}</style>
 </head>
 <body${bodyClass} data-doc-theme="${escapeHtml(theme.id)}">
@@ -209,13 +236,11 @@ function wrapPrintDocument({
         </div>
         <span class="doc-theme-label">${escapeHtml(theme.name)} · ${escapeHtml(formatHint)}</span>
       </div>
-      <h1 class="doc-title">${escapeHtml(title)}</h1>
-      <div class="doc-meta">
-        <span>生成时间：${escapeHtml(formattedTime)}</span>
-        ${metaMarkup}
-      </div>
+      <h1 class="doc-title" data-editable-title="true">${escapeHtml(finalTitle)}</h1>
+      ${subtitleHtml}
+      ${metaRowHtml}
     </header>
-    ${bodyHtml}
+    <div class="doc-content-root" data-editable-root="true">${bodyHtml}</div>
     ${footerStamp}
   </div>
 </body>
@@ -335,21 +360,54 @@ function buildImageDocumentHtml(imageItems, options = {}) {
 }
 
 /**
- * 生成工作台右侧实时预览 HTML（自动同步隐私脱敏、五大格式与四套主题）
+ * 将用户在右侧成稿区可视化精修后的安全 HTML 组装为完整离线文档
+ */
+function buildEditedDocumentHtml(sanitizedBodyHtml, options = {}) {
+  const createdAt = options.createdAt instanceof Date ? options.createdAt : new Date();
+  const plainFallback = options.plainText || stripHtmlTags(sanitizedBodyHtml);
+  const title = options.title || extractTitle(plainFallback, '精修文档');
+  const { full: formattedTime } = formatDateTime(createdAt);
+  const charCount = String(plainFallback || '').replace(/\s/g, '').length;
+  const readMinutes = Math.max(1, Math.round(charCount / 400));
+
+  return wrapPrintDocument({
+    title,
+    badge: '精修成稿',
+    formattedTime,
+    metaItems: [`约 ${charCount.toLocaleString('zh-CN')} 字`, `预计阅读 ${readMinutes} 分钟`],
+    bodyHtml: sanitizedBodyHtml,
+    options,
+    isPreview: Boolean(options.isPreview),
+    standaloneHtml: Boolean(options.standaloneHtml)
+  });
+}
+
+/**
+ * 生成工作台右侧实时预览 HTML（自动同步隐私脱敏、精修终稿、单篇定制、六大格式与八套主题）
  */
 function buildPreviewHtml(rawPayload = {}, settings = {}) {
   const redacted = redactPayload(rawPayload, settings);
   const payload = redacted.payload;
   const text = String(payload.text || '');
   const rawHtml = String(payload.html || '');
+  const editedHtml = String(rawPayload.editedHtml || '').trim();
+  const docOverrides = rawPayload.docOverrides && typeof rawPayload.docOverrides === 'object' ? rawPayload.docOverrides : {};
   const images = Array.isArray(payload.images) ? payload.images.filter(Boolean) : [];
   const previewOpts = {
     ...settings,
     isPreview: true,
     createdAt: new Date(),
-    title: String(rawPayload.customFileName || '').trim() || undefined,
+    docOverrides,
+    title: String(docOverrides.customTitle || rawPayload.customFileName || '').trim() || undefined,
     _redactHitCount: redacted.applied ? redacted.hitCount : 0
   };
+
+  if (editedHtml && settings.format !== 'txt' && settings.format !== 'md') {
+    const cleanedEdited = sanitizeEditedDocumentHtml(editedHtml);
+    if (cleanedEdited) {
+      return buildEditedDocumentHtml(cleanedEdited, previewOpts);
+    }
+  }
 
   if (!text.trim() && !rawHtml.trim() && images.length === 0) {
     const rootVars = serializeTokenVars(previewOpts);
@@ -395,6 +453,7 @@ module.exports = {
   buildTextDocumentHtml,
   buildRichDocumentHtml,
   buildImageDocumentHtml,
+  buildEditedDocumentHtml,
   buildPreviewHtml,
   buildWatermarkLayer,
   injectDocumentToc

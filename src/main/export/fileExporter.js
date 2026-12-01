@@ -21,13 +21,20 @@ const {
   escapeHtml,
   formatTxtContent
 } = require('../parser/filename');
-const { stripHtmlTags, shouldUseRichHtml, sanitizeRichHtml } = require('../parser/htmlSanitizer');
+const {
+  stripHtmlTags,
+  shouldUseRichHtml,
+  sanitizeRichHtml,
+  sanitizeEditedDocumentHtml
+} = require('../parser/htmlSanitizer');
 const { htmlToMarkdown, buildMarkdownDocument } = require('../parser/htmlToMarkdown');
-const { redactPayload } = require('../parser/redactor');
+const { extractDocxToMarkdown } = require('../parser/docxReader');
+const { redactPayload, redactHtml } = require('../parser/redactor');
 const {
   buildTextDocumentHtml,
   buildRichDocumentHtml,
-  buildImageDocumentHtml
+  buildImageDocumentHtml,
+  buildEditedDocumentHtml
 } = require('./htmlBuilder');
 const { buildDocxBuffer } = require('./docxBuilder');
 const { inlineExternalImages } = require('./imageInliner');
@@ -54,6 +61,23 @@ function allocateUniquePath(dir, fileName) {
     seq += 1;
   }
   return target;
+}
+
+/**
+ * 若指定了位于受管输出目录内且扩展名一致的覆盖目标路径，则原地覆写，否则分配唯一新文件名
+ */
+function resolveOutputFilePath(outputDir, defaultFileName, options = {}) {
+  const overwrite = String(options.overwriteFilePath || '').trim();
+  if (overwrite) {
+    const resolvedDir = path.resolve(outputDir);
+    const resolvedTarget = path.resolve(overwrite);
+    const targetExt = path.extname(resolvedTarget).toLowerCase();
+    const expectedExt = path.extname(defaultFileName).toLowerCase();
+    if (path.dirname(resolvedTarget) === resolvedDir && targetExt === expectedExt) {
+      return { filePath: resolvedTarget, overwritten: true };
+    }
+  }
+  return { filePath: allocateUniquePath(outputDir, defaultFileName), overwritten: false };
 }
 
 function cleanupOldFiles(outputDir, retentionDays) {
@@ -229,8 +253,11 @@ async function renderHtmlToPng(html, filePath, options = {}) {
 async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date()) {
   const text = String(payload.text || '');
   const rawHtml = String(payload.html || '');
+  const editedHtml = String(payload.editedHtml || '').trim();
   const images = Array.isArray(payload.images) ? payload.images.filter(Boolean) : [];
   const preserveRichFormat = options.preserveRichFormat !== false;
+  const customTitle = String(options.docOverrides?.customTitle || '').trim();
+  const overrideTitle = customTitle || options.overrideTitle || '';
   const renderOptions = {
     ...options,
     pdfStyle: options.pdfStyle === 'a4' ? 'a4' : 'mobile',
@@ -240,10 +267,32 @@ async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date(
     isPngExport: ext === 'png'
   };
 
+  // 若用户在右侧成稿区进行了可视化精修，优先直接采用安全净化后的精修终稿
+  if (editedHtml) {
+    const cleanedEdited = sanitizeEditedDocumentHtml(editedHtml);
+    if (cleanedEdited) {
+      const inlined = await inlineExternalImages(cleanedEdited);
+      const plainSource = stripHtmlTags(inlined).trim() || text.trim();
+      const { title, fileName } = buildConfiguredFilename(
+        overrideTitle || plainSource,
+        ext,
+        options,
+        now,
+        '精修文档'
+      );
+      const html = buildEditedDocumentHtml(inlined, {
+        ...renderOptions,
+        title: overrideTitle || title,
+        plainText: plainSource
+      });
+      return { html, title: overrideTitle || title, fileName, mode: 'edited' };
+    }
+  }
+
   if (!text.trim() && !rawHtml.trim() && images.length > 0) {
-    const { title, fileName } = buildConfiguredFilename('', ext, options, now, options.overrideTitle || '图片文档');
-    const html = buildImageDocumentHtml(images, { ...renderOptions, title: options.overrideTitle || title });
-    return { html, title: options.overrideTitle || title, fileName, mode: 'image' };
+    const { title, fileName } = buildConfiguredFilename('', ext, options, now, overrideTitle || '图片文档');
+    const html = buildImageDocumentHtml(images, { ...renderOptions, title: overrideTitle || title });
+    return { html, title: overrideTitle || title, fileName, mode: 'image' };
   }
 
   if (preserveRichFormat && shouldUseRichHtml(rawHtml, text)) {
@@ -252,7 +301,7 @@ async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date(
       const inlined = await inlineExternalImages(cleaned);
       const plainSource = text.trim() || stripHtmlTags(inlined);
       const { title, fileName } = buildConfiguredFilename(
-        options.overrideTitle || plainSource,
+        overrideTitle || plainSource,
         ext,
         options,
         now,
@@ -260,35 +309,37 @@ async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date(
       );
       const html = buildRichDocumentHtml(inlined, {
         ...renderOptions,
-        title: options.overrideTitle || title,
+        title: overrideTitle || title,
         plainText: plainSource,
         extraImages: images
       });
-      return { html, title: options.overrideTitle || title, fileName, mode: 'rich-html' };
+      return { html, title: overrideTitle || title, fileName, mode: 'rich-html' };
     }
   }
 
   const effectiveText = text.trim() ? text : stripHtmlTags(rawHtml);
-  const { title, fileName } = buildConfiguredFilename(options.overrideTitle || effectiveText, ext, options, now);
+  const { title, fileName } = buildConfiguredFilename(overrideTitle || effectiveText, ext, options, now);
   const html = buildTextDocumentHtml(effectiveText, {
     ...renderOptions,
-    title: options.overrideTitle || title,
+    title: overrideTitle || title,
     extraImages: images
   });
   const mode = html.includes('class="dialogue-list"') ? 'dialogue' : 'markdown';
-  return { html, title: options.overrideTitle || title, fileName, mode };
+  return { html, title: overrideTitle || title, fileName, mode };
 }
 
 async function exportTxtFile(text, outputDir, now = new Date(), options = {}) {
   fs.mkdirSync(outputDir, { recursive: true });
-  const { title, fileName } = buildConfiguredFilename(options.overrideTitle || text, 'txt', options, now);
-  const filePath = allocateUniquePath(outputDir, fileName);
+  const overrideTitle = String(options.docOverrides?.customTitle || options.overrideTitle || '').trim();
+  const { title, fileName } = buildConfiguredFilename(overrideTitle || text, 'txt', options, now);
+  const { filePath, overwritten } = resolveOutputFilePath(outputDir, fileName, options);
   await fs.promises.writeFile(filePath, formatTxtContent(text), 'utf8');
   const stat = await fs.promises.stat(filePath);
   return {
-    title: options.overrideTitle || title,
+    title: overrideTitle || title,
     fileName: path.basename(filePath),
     filePath,
+    overwritten,
     format: 'txt',
     mode: 'text',
     sizeBytes: stat.size
@@ -297,15 +348,17 @@ async function exportTxtFile(text, outputDir, now = new Date(), options = {}) {
 
 async function exportMarkdownFile(payload, outputDir, options = {}, now = new Date()) {
   fs.mkdirSync(outputDir, { recursive: true });
-  const mdDoc = buildMarkdownDocument(payload, { ...options, title: options.overrideTitle, createdAt: now });
+  const overrideTitle = String(options.docOverrides?.customTitle || options.overrideTitle || '').trim();
+  const mdDoc = buildMarkdownDocument(payload, { ...options, title: overrideTitle, createdAt: now });
   const { fileName } = buildConfiguredFilename(mdDoc.title, 'md', options, now);
-  const filePath = allocateUniquePath(outputDir, fileName);
+  const { filePath, overwritten } = resolveOutputFilePath(outputDir, fileName, options);
   await fs.promises.writeFile(filePath, mdDoc.content, 'utf8');
   const stat = await fs.promises.stat(filePath);
   return {
     title: mdDoc.title,
     fileName: path.basename(filePath),
     filePath,
+    overwritten,
     format: 'md',
     mode: mdDoc.mode,
     sizeBytes: stat.size
@@ -314,15 +367,17 @@ async function exportMarkdownFile(payload, outputDir, options = {}, now = new Da
 
 async function exportDocxFile(payload, outputDir, options = {}, now = new Date()) {
   fs.mkdirSync(outputDir, { recursive: true });
-  const built = buildDocxBuffer(payload, { ...options, title: options.overrideTitle, createdAt: now });
+  const overrideTitle = String(options.docOverrides?.customTitle || options.overrideTitle || '').trim();
+  const built = buildDocxBuffer(payload, { ...options, title: overrideTitle, createdAt: now });
   const { fileName } = buildConfiguredFilename(built.title, 'docx', options, now);
-  const filePath = allocateUniquePath(outputDir, fileName);
+  const { filePath, overwritten } = resolveOutputFilePath(outputDir, fileName, options);
   await fs.promises.writeFile(filePath, built.buffer);
   const stat = await fs.promises.stat(filePath);
   return {
     title: built.title,
     fileName: path.basename(filePath),
     filePath,
+    overwritten,
     format: 'docx',
     pdfStyle: 'a4',
     theme: options.theme || 'fresh',
@@ -334,13 +389,14 @@ async function exportDocxFile(payload, outputDir, options = {}, now = new Date()
 async function exportHtmlFile(payload, outputDir, options = {}, now = new Date()) {
   fs.mkdirSync(outputDir, { recursive: true });
   const prepared = await prepareDocumentMarkup(payload, 'html', options, now);
-  const filePath = allocateUniquePath(outputDir, prepared.fileName);
+  const { filePath, overwritten } = resolveOutputFilePath(outputDir, prepared.fileName, options);
   await fs.promises.writeFile(filePath, prepared.html, 'utf8');
   const stat = await fs.promises.stat(filePath);
   return {
     title: prepared.title,
     fileName: path.basename(filePath),
     filePath,
+    overwritten,
     format: 'html',
     pdfStyle: options.pdfStyle === 'a4' ? 'a4' : 'mobile',
     theme: options.theme || 'fresh',
@@ -352,12 +408,13 @@ async function exportHtmlFile(payload, outputDir, options = {}, now = new Date()
 async function exportPngFile(payload, outputDir, options = {}, now = new Date()) {
   fs.mkdirSync(outputDir, { recursive: true });
   const prepared = await prepareDocumentMarkup(payload, 'png', options, now);
-  const initialPath = allocateUniquePath(outputDir, prepared.fileName);
+  const { filePath: initialPath, overwritten } = resolveOutputFilePath(outputDir, prepared.fileName, options);
   const rendered = await renderHtmlToPng(prepared.html, initialPath, options);
   return {
     title: prepared.title,
     fileName: path.basename(rendered.filePath),
     filePath: rendered.filePath,
+    overwritten: overwritten && rendered.partCount === 1,
     format: 'png',
     pdfStyle: options.pdfStyle === 'a4' ? 'a4' : 'mobile',
     theme: options.theme || 'fresh',
@@ -371,12 +428,17 @@ async function exportPngFile(payload, outputDir, options = {}, now = new Date())
 async function exportPdfFile(payload, outputDir, options = {}, now = new Date()) {
   fs.mkdirSync(outputDir, { recursive: true });
   const prepared = await prepareDocumentMarkup(payload, 'pdf', options, now);
-  const filePath = allocateUniquePath(outputDir, prepared.fileName);
-  const stat = await printHtmlToPdf(prepared.html, filePath, options);
+  const { filePath, overwritten } = resolveOutputFilePath(outputDir, prepared.fileName, options);
+  const pdfOpts = {
+    ...options,
+    headerText: String(options.docOverrides?.customHeader || options.headerText || '').trim()
+  };
+  const stat = await printHtmlToPdf(prepared.html, filePath, pdfOpts);
   return {
     title: prepared.title,
     fileName: path.basename(filePath),
     filePath,
+    overwritten,
     format: 'pdf',
     pdfStyle: options.pdfStyle === 'a4' ? 'a4' : 'mobile',
     theme: options.theme || 'fresh',
@@ -386,26 +448,46 @@ async function exportPdfFile(payload, outputDir, options = {}, now = new Date())
 }
 
 /**
- * 统一单次内容导出调度入口（自动执行隐私脱敏预处理后分发至六大格式引擎）
+ * 统一单次内容导出调度入口（自动执行隐私脱敏预处理后分发至六大格式引擎，兼容精修终稿与原地覆盖）
  */
 async function exportContent(rawPayload, outputDir, settings, now = new Date()) {
   const baseInput = typeof rawPayload === 'string' ? { text: rawPayload } : (rawPayload || {});
   const redacted = redactPayload(baseInput, settings);
-  const input = redacted.payload;
+  let editedHtml = String(baseInput.editedHtml || '').trim();
+  let extraRedactHits = 0;
+  if (editedHtml && settings.redactEnabled) {
+    const redEdited = redactHtml(editedHtml, settings.redactRules, settings.customRedactTerms);
+    editedHtml = redEdited.html;
+    extraRedactHits = redEdited.hitCount;
+  }
+
+  const input = {
+    ...redacted.payload,
+    editedHtml
+  };
+  const docOverrides = baseInput.docOverrides && typeof baseInput.docOverrides === 'object' ? baseInput.docOverrides : {};
   const effectiveSettings = {
     ...settings,
+    docOverrides,
+    overwriteFilePath: baseInput.overwriteFilePath || settings.overwriteFilePath || '',
     customFileName: baseInput.customFileName || settings.customFileName || '',
-    _redactHitCount: redacted.applied ? redacted.hitCount : 0
+    _redactHitCount: redacted.applied ? Math.max(redacted.hitCount, extraRedactHits) : 0
   };
 
   let res;
   if (settings.format === 'txt') {
-    const plain = String(input.text || '').trim() || stripHtmlTags(input.html || '').trim();
+    const plain = editedHtml
+      ? stripHtmlTags(editedHtml).trim()
+      : (String(input.text || '').trim() || stripHtmlTags(input.html || '').trim());
     res = await exportTxtFile(plain, outputDir, now, effectiveSettings);
   } else if (settings.format === 'md') {
-    res = await exportMarkdownFile(input, outputDir, effectiveSettings, now);
+    const mdPayload = editedHtml ? { ...input, html: editedHtml, text: '' } : input;
+    res = await exportMarkdownFile(mdPayload, outputDir, effectiveSettings, now);
   } else if (settings.format === 'docx') {
-    res = await exportDocxFile(input, outputDir, effectiveSettings, now);
+    const docxPayload = editedHtml
+      ? { ...input, text: htmlToMarkdown(editedHtml) || stripHtmlTags(editedHtml), html: '' }
+      : input;
+    res = await exportDocxFile(docxPayload, outputDir, effectiveSettings, now);
   } else if (settings.format === 'png') {
     res = await exportPngFile(input, outputDir, effectiveSettings, now);
   } else if (settings.format === 'html') {
@@ -416,7 +498,7 @@ async function exportContent(rawPayload, outputDir, settings, now = new Date()) 
 
   return {
     ...res,
-    redactHitCount: redacted.applied ? redacted.hitCount : 0
+    redactHitCount: effectiveSettings._redactHitCount
   };
 }
 
@@ -429,6 +511,21 @@ async function readLocalDocumentFile(filePath) {
   if (!stat.isFile()) throw new Error('目标路径不是常规文件');
   if (stat.size === 0) throw new Error('文件内容为空');
   if (stat.size > MAX_BATCH_FILE_BYTES) throw new Error('单文件体积超过 15 MB 上限');
+
+  if (ext === '.docx') {
+    const buf = await fs.promises.readFile(filePath);
+    const md = extractDocxToMarkdown(buf);
+    if (!md) throw new Error('Word 文档中未提取到可编辑文本内容');
+    return {
+      sourcePath: filePath,
+      sourceName: path.basename(filePath),
+      ext,
+      sizeBytes: stat.size,
+      text: md,
+      html: '',
+      images: []
+    };
+  }
 
   const raw = await fs.promises.readFile(filePath, 'utf8');
   const isHtml = ext === '.html' || ext === '.htm';
@@ -618,6 +715,7 @@ async function exportMergedBatch(filePaths, outputDir, settings, options = {}, o
 
 module.exports = {
   allocateUniquePath,
+  resolveOutputFilePath,
   exportTxtFile,
   exportMarkdownFile,
   exportDocxFile,

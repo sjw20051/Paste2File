@@ -14,8 +14,9 @@ const {
 } = require('../src/main/parser/filename');
 const { detectDialogueTurns } = require('../src/main/parser/dialogue');
 const { renderMarkdownBlocks } = require('../src/main/parser/markdown');
-const { stripHtmlTags, shouldUseRichHtml, sanitizeRichHtml } = require('../src/main/parser/htmlSanitizer');
+const { stripHtmlTags, shouldUseRichHtml, sanitizeRichHtml, sanitizeEditedDocumentHtml } = require('../src/main/parser/htmlSanitizer');
 const { htmlToMarkdown, buildMarkdownDocument } = require('../src/main/parser/htmlToMarkdown');
+const { extractDocxToMarkdown } = require('../src/main/parser/docxReader');
 const { redactText, redactHtml, redactPayload } = require('../src/main/parser/redactor');
 const { analyzeContent } = require('../src/main/parser/analyzer');
 const {
@@ -41,6 +42,8 @@ const {
   exportMarkdownFile,
   exportDocxFile,
   exportHtmlFile,
+  exportContent,
+  readLocalDocumentFile,
   exportBatchFiles,
   exportMergedBatch,
   cleanupOldFiles
@@ -689,6 +692,100 @@ async function run() {
       assert.strictEqual(stats.byFormat.png, 1);
       const history = store.getHistory();
       assert.strictEqual(history[0].sourceSnapshot.text, '回填原文内容');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('成稿可视化精修净化、单篇元信息定制、原地覆盖更新与 Word (.docx) 反向导入', async () => {
+    // 1. 精修 HTML 安全净化：保留安全排版类名与高亮，剥离 script / onerror / contenteditable
+    const dirtyEdited = '<div class="doc-body" contenteditable="true"><p>修改后正文 <span style="background-color:#fef08a">重点高亮</span></p><script>alert(1)</script><img src="data:image/png;base64,AAAA" onerror="evil()" /></div>';
+    const cleanEdited = sanitizeEditedDocumentHtml(dirtyEdited);
+    assert(cleanEdited.includes('class="doc-body"'));
+    assert(cleanEdited.includes('<mark>重点高亮</mark>'));
+    assert(!cleanEdited.includes('contenteditable'));
+    assert(!cleanEdited.includes('<script'));
+    assert(!cleanEdited.includes('onerror'));
+
+    // 2. 单篇元信息定制：自定义标题、副标题、隐藏元信息栏与落款
+    const previewCustom = buildPreviewHtml(
+      {
+        text: '# 原标题\n原正文',
+        editedHtml: cleanEdited,
+        docOverrides: {
+          customTitle: '自定义精修终稿标题',
+          subtitle: '作者：林涛 · 终审稿',
+          showMeta: false,
+          showFooter: false
+        }
+      },
+      { format: 'pdf', theme: 'editorial' }
+    );
+    assert(previewCustom.includes('自定义精修终稿标题'));
+    assert(previewCustom.includes('作者：林涛 · 终审稿'));
+    assert(previewCustom.includes('修改后正文'));
+    assert(!previewCustom.includes('class="doc-meta"'));
+    assert(!previewCustom.includes('class="doc-footer-stamp"'));
+
+    // 3. 原地覆盖更新与目录边界保护 + Word (.docx) 导出再反向导入闭环
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'miaotie-edit-'));
+    try {
+      const first = await exportContent(
+        { text: '# 初始文档\n\n| 列1 | 列2 |\n| --- | --- |\n| A | B |', customFileName: '覆盖测试' },
+        tmpDir,
+        { format: 'html', theme: 'editorial' },
+        fixedDate
+      );
+      assert(fs.existsSync(first.filePath));
+      const updated = await exportContent(
+        {
+          text: '# 初始文档',
+          editedHtml: '<div class="doc-body"><p>这是二次精修覆盖后的全新终稿内容</p></div>',
+          overwriteFilePath: first.filePath,
+          docOverrides: { customTitle: '覆盖后新标题', subtitle: '版本 V2' }
+        },
+        tmpDir,
+        { format: 'html', theme: 'swiss' },
+        fixedDate
+      );
+      assert.strictEqual(updated.overwritten, true);
+      assert.strictEqual(updated.filePath, first.filePath);
+      const updatedHtml = fs.readFileSync(first.filePath, 'utf8');
+      assert(updatedHtml.includes('覆盖后新标题'));
+      assert(updatedHtml.includes('这是二次精修覆盖后的全新终稿内容'));
+
+      // 越界覆盖路径必须被拒绝，自动退回在 tmpDir 内新建文件
+      const outsidePath = path.join(os.tmpdir(), 'outside_evil.html');
+      const safeFallback = await exportContent(
+        { text: '安全边界测试', overwriteFilePath: outsidePath },
+        tmpDir,
+        { format: 'html' },
+        fixedDate
+      );
+      assert.strictEqual(safeFallback.overwritten, false);
+      assert.strictEqual(path.dirname(safeFallback.filePath), tmpDir);
+      assert(!fs.existsSync(outsidePath));
+
+      // Word (.docx) 导出后再由零依赖 docxReader 反向导入回工作台
+      const docxRes = await exportDocxFile(
+        { text: '# 实验结论\n\n- [x] 已验证\n\n| 指标 | 结果 |\n| --- | --- |\n| 产率 | 96% |' },
+        tmpDir,
+        { theme: 'academic' },
+        fixedDate
+      );
+      const imported = await readLocalDocumentFile(docxRes.filePath);
+      assert.strictEqual(imported.ext, '.docx');
+      assert(imported.text.includes('实验结论'));
+      assert(imported.text.includes('| 指标 | 结果 |'));
+      assert(imported.text.includes('| 产率 | 96% |'));
+      assert(imported.text.includes('- [x] 已验证'));
+
+      // 历史记录原地更新方法测试
+      const store = new AppStore(path.join(tmpDir, 'store'));
+      store.addHistory({ id: 'rec_1', title: '旧标题', fileName: 'a.html', filePath: first.filePath, format: 'html', sizeBytes: 100 });
+      const patched = store.updateHistoryItem('rec_1', { title: '新标题', sizeBytes: 256 });
+      assert.strictEqual(patched.title, '新标题');
+      assert.strictEqual(store.getHistory()[0].sizeBytes, 256);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

@@ -713,14 +713,18 @@ function buildDocxBuffer(payload = {}, options = {}) {
     effectiveText = htmlToMarkdown(rawHtml);
   }
 
-  const title = options.title || extractTitle(effectiveText, rawImages.length ? '图片文档' : '长文文档');
+  const ov = options.docOverrides && typeof options.docOverrides === 'object' ? options.docOverrides : {};
+  const title = String(ov.customTitle || '').trim() || options.title || extractTitle(effectiveText, rawImages.length ? '图片文档' : '长文文档');
+  const subtitle = String(ov.subtitle || '').trim();
+  const showMeta = ov.showMeta !== false;
+  const effectiveHeader = String(ov.customHeader || options.headerText || '').trim();
   const bodyParts = [];
 
   // 可选自定义页眉标语
-  if (options.headerText && String(options.headerText).trim()) {
+  if (effectiveHeader) {
     bodyParts.push(
       buildParagraphXml(
-        buildRunXml(String(options.headerText).trim(), { size: 18, color: '64748B' }),
+        buildRunXml(effectiveHeader, { size: 18, color: '64748B' }),
         { align: 'right', bottomBorderColor: 'E2E8F0', spacingBefore: 0, spacingAfter: 120 }
       )
     );
@@ -730,19 +734,31 @@ function buildDocxBuffer(payload = {}, options = {}) {
   bodyParts.push(
     buildParagraphXml(
       buildRunXml(title, { bold: true, size: bodyHalfPt + 14, color: '0F172A' }),
-      { spacingBefore: 40, spacingAfter: 80 }
+      { spacingBefore: 40, spacingAfter: subtitle ? 40 : 80 }
     )
   );
+  if (subtitle) {
+    bodyParts.push(
+      buildParagraphXml(
+        buildRunXml(subtitle, { size: bodyHalfPt - 1, color: '64748B' }),
+        { spacingBefore: 0, spacingAfter: showMeta ? 60 : 160 }
+      )
+    );
+  }
   const charCount = effectiveText.replace(/\s/g, '').length;
-  bodyParts.push(
-    buildParagraphXml(
-      buildRunXml(`生成时间：${formattedTime}   |   约 ${charCount.toLocaleString('zh-CN')} 字   |   ${APP_DISPLAY_TITLE}`, {
-        size: 18,
-        color: '64748B'
-      }),
-      { bottomBorderColor: themeHex, spacingBefore: 0, spacingAfter: 200 }
-    )
-  );
+  if (showMeta) {
+    bodyParts.push(
+      buildParagraphXml(
+        buildRunXml(`生成时间：${formattedTime}   |   约 ${charCount.toLocaleString('zh-CN')} 字   |   ${APP_DISPLAY_TITLE}`, {
+          size: 18,
+          color: '64748B'
+        }),
+        { bottomBorderColor: themeHex, spacingBefore: 0, spacingAfter: 200 }
+      )
+    );
+  } else {
+    bodyParts.push(buildParagraphXml('', { bottomBorderColor: themeHex, spacingBefore: 0, spacingAfter: 140 }));
+  }
 
   // 正文（支持多轮对话分块与结构化 Markdown）
   const detectDialogue = options.detectDialogue !== false;

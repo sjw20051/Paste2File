@@ -136,6 +136,26 @@ body[data-doc-theme="technical"] .doc-badge {
   color: var(--doc-ink, #111827);
 }
 
+.doc-subtitle {
+  margin: -2px 0 8px 0;
+  font-size: 12.5px;
+  color: var(--doc-muted, #6b7280);
+  line-height: 1.5;
+}
+
+/* 右侧可视化精修模式微视觉反馈（仅在预览开启编辑时生效，绝不出现在导出文件中） */
+body.is-editing-doc [contenteditable="true"] {
+  outline: 1.5px dashed rgba(95, 85, 245, 0.34);
+  outline-offset: 4px;
+  border-radius: 4px;
+  transition: outline-color 0.15s, background-color 0.15s;
+}
+
+body.is-editing-doc [contenteditable="true"]:focus {
+  outline: 1.5px solid rgba(95, 85, 245, 0.72);
+  background: rgba(95, 85, 245, 0.025);
+}
+
 .doc-meta {
   display: flex;
   flex-wrap: wrap;
