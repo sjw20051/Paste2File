@@ -41,6 +41,7 @@ const runtime = {
   trayController: null,
   mainWindow: null,
   isQuitting: false,
+  hasShownHideHint: false,
   registeredShortcut: null,
   shortcutError: null
 };
@@ -86,6 +87,8 @@ async function getAppState() {
     shortcutLabel: resolveShortcutLabel(settings.shortcut),
     accessibilityTrusted,
     outputDir: runtime.store.outputDir,
+    defaultOutputDir: runtime.store.defaultOutputDir,
+    isCustomOutputDir: Boolean(settings.customOutputDir),
     history: runtime.store.getHistory(),
     stats: runtime.store.getStats()
   };
@@ -205,6 +208,16 @@ function createMainWindow() {
       event.preventDefault();
       win.hide();
       if (isMac && app.dock) app.dock.hide();
+      if (!runtime.hasShownHideHint && runtime.converter) {
+        runtime.hasShownHideHint = true;
+        const shortcutHint = resolveShortcutLabel(runtime.store.getSettings().shortcut);
+        runtime.converter.notify(
+          '秒贴已在后台常驻',
+          isMac
+            ? `窗口已收进顶部菜单栏「秒贴」，点图标或按 ${shortcutHint} 可随时唤出。`
+            : `窗口已收进右下角系统托盘，点图标或按 ${shortcutHint} 可随时唤出。`
+        );
+      }
     }
   });
 
@@ -232,8 +245,11 @@ function quitApp() {
 
 function bootstrapApp() {
   runtime.store = new AppStore(app.getPath('userData'));
-  applyAppearance(runtime.store.getSettings().appearance);
-  cleanupOldFiles(runtime.store.outputDir, runtime.store.getSettings().cleanupDays);
+  const initSettings = runtime.store.getSettings();
+  applyAppearance(initSettings.appearance);
+  if (!initSettings.customOutputDir) {
+    cleanupOldFiles(runtime.store.defaultOutputDir, initSettings.cleanupDays);
+  }
 
   runtime.converter = createConversionService({
     store: runtime.store,

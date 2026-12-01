@@ -162,6 +162,20 @@ function mergeValidatedSettings(base, patch = {}) {
   if (GUARD_THRESHOLD_OPTIONS.includes(guardChars)) {
     next.clipboardGuardMinChars = guardChars;
   }
+  if (typeof patch.customOutputDir === 'string') {
+    const trimmedDir = patch.customOutputDir.trim().slice(0, 300);
+    if (!trimmedDir) {
+      next.customOutputDir = '';
+    } else if (path.isAbsolute(trimmedDir) && trimmedDir !== path.parse(trimmedDir).root) {
+      try {
+        if (fs.existsSync(trimmedDir) && fs.statSync(trimmedDir).isDirectory()) {
+          next.customOutputDir = trimmedDir;
+        }
+      } catch {
+        // 忽略无效目录
+      }
+    }
+  }
   if (VALID_SHORTCUTS.has(patch.shortcut)) {
     next.shortcut = patch.shortcut;
   }
@@ -197,10 +211,10 @@ class AppStore {
     this.historyPath = path.join(userDataDir, 'history.json');
     this.templatesPath = path.join(userDataDir, 'templates.json');
     this.statsPath = path.join(userDataDir, 'stats.json');
-    this.outputDir = path.join(userDataDir, 'generated');
+    this.defaultOutputDir = path.join(userDataDir, 'generated');
 
     fs.mkdirSync(this.userDataDir, { recursive: true });
-    fs.mkdirSync(this.outputDir, { recursive: true });
+    fs.mkdirSync(this.defaultOutputDir, { recursive: true });
 
     const savedSettings = readJsonSafe(this.settingsPath, {});
     this.settings = mergeValidatedSettings(cloneDefaultSettings(), savedSettings);
@@ -237,6 +251,20 @@ class AppStore {
           byMode: savedStats.byMode && typeof savedStats.byMode === 'object' ? { ...savedStats.byMode } : {}
         }
       : defaultStats;
+  }
+
+  get outputDir() {
+    const custom = String(this.settings?.customOutputDir || '').trim();
+    if (custom) {
+      try {
+        if (fs.existsSync(custom) && fs.statSync(custom).isDirectory()) {
+          return custom;
+        }
+      } catch {
+        // 自定义目录不可用时自动回退默认受管目录
+      }
+    }
+    return this.defaultOutputDir;
   }
 
   getSettings() {

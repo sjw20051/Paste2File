@@ -67,7 +67,7 @@
 
         <span id="accessibilityOkBadge" class="auto-paste-pill hidden" title="系统辅助功能权限已开启">自动粘贴</span>
 
-        <button id="btnConvertClipboard" class="chrome-primary-btn" type="button" title="一键将剪贴板长文转档为文件">
+        <button id="btnConvertClipboard" class="chrome-primary-btn" type="button" title="直接把系统剪贴板里刚复制的内容转为文件（要导出左侧编辑稿请点底部按钮）">
           <span>+ 转剪贴板</span>
           <span id="hotkeyBadge" class="chrome-kbd">⌘⇧V</span>
         </button>
@@ -216,7 +216,7 @@
         </div>
 
         <div id="accessibilityBanner" class="notice-strip notice-warn hidden">
-          <span>macOS 当前为手动粘贴模式（转档后按 Command + V 粘贴），开启系统辅助功能可全自动粘贴。</span>
+          <span>当前为手动粘贴模式（转档后按 Command + V 即可正常发送；若想全自动直接粘贴，可前往开启辅助功能）。</span>
           <div class="notice-actions">
             <button id="btnOpenAccessibility" class="link-action" type="button">去开启权限</button>
             <button id="btnRefreshAccessibility" class="link-action" type="button">刷新状态</button>
@@ -268,6 +268,15 @@
 
               <div id="pastedImagesBar" class="image-strip hidden"></div>
 
+              <!-- 无打扰一键撤销/恢复提示条（清空或覆盖精修/富文本时自动留存快照） -->
+              <div id="undoBanner" class="undo-banner hidden" role="status">
+                <span id="undoBannerText" class="undo-copy">已留存最近内容快照</span>
+                <div class="overwrite-actions">
+                  <button id="btnRestoreUndo" class="mini-undo-btn" type="button">一键恢复</button>
+                  <button id="btnDismissUndo" class="flat-btn flat-muted" type="button" title="关闭提示">×</button>
+                </div>
+              </div>
+
               <!-- 历史文档二次修改提示条（仅在从历史载入编辑时显示） -->
               <div id="overwriteBanner" class="overwrite-banner hidden">
                 <span class="overwrite-copy">
@@ -302,12 +311,13 @@
                     type="text"
                     class="filename-inline-input"
                     maxlength="60"
-                    placeholder="自定义文件名（留空则自动智能命名）"
+                    placeholder="自定义文件名（留空则自动命名）"
                     title="临时指定本次导出文件名，无需写扩展名；留空则按智能规则命名"
                   />
                   <div class="export-actions">
-                    <button id="btnPreviewConvert" class="action-btn" type="button" title="生成并直接打开预览">预览</button>
-                    <button id="btnCopyConvert" class="action-btn action-primary" type="button">生成并复制</button>
+                    <button id="btnPreviewConvert" class="action-btn" type="button" title="生成文件、放入剪贴板并立刻用默认软件打开查看">导出并打开</button>
+                    <button id="btnSaveAsConvert" class="action-btn" type="button" title="弹出系统保存框，自由存到桌面或任意文件夹">另存为…</button>
+                    <button id="btnCopyConvert" class="action-btn action-primary" type="button" title="生成文件并放入剪贴板，去聊天窗口直接粘贴发送">生成并复制</button>
                   </div>
                 </div>
               </div>
@@ -384,8 +394,16 @@
                   <button type="button" class="vedit-btn" data-cmd="underline" title="下划线"><u>U</u></button>
                   <button type="button" class="vedit-btn" data-cmd="strikeThrough" title="删除线"><s>S</s></button>
                   <button type="button" class="vedit-btn vedit-mark" data-cmd="highlight" title="荧光高亮">高亮</button>
-                  <button type="button" class="vedit-btn" data-cmd="removeFormat" title="清除选中文字格式">清除</button>
                   <span class="v-sep"></span>
+                  <button type="button" class="vedit-btn" data-cmd="h2" title="设为二级标题">H2</button>
+                  <button type="button" class="vedit-btn" data-cmd="h3" title="设为三级标题">H3</button>
+                  <button type="button" class="vedit-btn" data-cmd="p" title="恢复正文段落">正文</button>
+                  <button type="button" class="vedit-btn" data-cmd="justifyLeft" title="左对齐">居左</button>
+                  <button type="button" class="vedit-btn" data-cmd="justifyCenter" title="居中对齐">居中</button>
+                  <button type="button" class="vedit-btn" data-cmd="blockquote" title="设为引用块">引用</button>
+                  <button type="button" class="vedit-btn" data-cmd="hr" title="插入分割线">分割线</button>
+                  <span class="v-sep"></span>
+                  <button type="button" class="vedit-btn" data-cmd="removeFormat" title="清除选中文字格式">清除</button>
                   <button type="button" class="vedit-btn" data-cmd="undo" title="撤销">↩</button>
                   <button type="button" class="vedit-btn" data-cmd="redo" title="重做">↪</button>
                 </div>
@@ -726,12 +744,15 @@
                 </div>
 
                 <div class="pref-row">
-                  <span class="pref-label">临时文件自动清理周期</span>
+                  <div class="pref-copy">
+                    <span class="pref-label">默认目录自动清理周期</span>
+                    <span class="pref-hint">默认永久保留不自动删除；仅对默认受管目录生效，绝不清理自定义文件夹</span>
+                  </div>
                   <select id="selCleanupDays" class="native-select">
+                    <option value="0">永久保留（推荐）</option>
                     <option value="7">保留最近 7 天</option>
                     <option value="30">保留最近 30 天</option>
                     <option value="90">保留最近 90 天</option>
-                    <option value="0">永久保留</option>
                   </select>
                 </div>
 
@@ -742,12 +763,14 @@
 
                 <div class="pref-row">
                   <div class="pref-copy">
-                    <span class="pref-label">本地输出目录</span>
+                    <span class="pref-label">导出文件保存目录</span>
                     <span id="outputDirText" class="pref-hint mono-text">加载中…</span>
                   </div>
                   <div class="row-controls">
+                    <button id="btnSelectOutputDir" class="action-btn" type="button">更改文件夹</button>
+                    <button id="btnResetOutputDir" class="flat-btn flat-muted hidden" type="button">恢复默认目录</button>
                     <button id="btnOpenOutputDir" class="action-btn" type="button">打开目录</button>
-                    <button id="btnResetSettings" class="flat-btn flat-muted" type="button">恢复默认</button>
+                    <button id="btnResetSettings" class="flat-btn flat-muted" type="button">重置设置</button>
                   </div>
                 </div>
               </div>

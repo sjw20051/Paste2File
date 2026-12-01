@@ -206,7 +206,7 @@ body.is-editing-doc [contenteditable="true"]:focus {
 .doc-toc-list li.toc-lv-3,
 .doc-toc-list li.toc-lv-4 {
   margin-left: 20px;
-  color: #64748b;
+  color: var(--doc-muted, #64748b);
 }
 
 .doc-toc-list a {
@@ -228,10 +228,10 @@ h1, .md-h1 {
   font-family: var(--font-heading, inherit);
   font-size: var(--h1-size, 16px);
   font-weight: 700;
-  color: #0f172a;
+  color: var(--doc-ink, #0f172a);
   margin: 16px 0 8px 0;
   padding-bottom: 4px;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--rule-color, #e5e7eb);
   page-break-after: avoid;
   break-after: avoid;
 }
@@ -240,7 +240,7 @@ h2, .md-h2 {
   font-family: var(--font-heading, inherit);
   font-size: var(--h2-size, 15px);
   font-weight: 700;
-  color: #1e293b;
+  color: var(--doc-ink, #1e293b);
   margin: 14px 0 6px 0;
   page-break-after: avoid;
   break-after: avoid;
@@ -249,7 +249,7 @@ h2, .md-h2 {
 h3, h4, h5, h6, .md-h3, .md-h4 {
   font-size: var(--body-size, 13.5px);
   font-weight: 700;
-  color: #334155;
+  color: var(--doc-ink, #334155);
   margin: 12px 0 5px 0;
   page-break-after: avoid;
   break-after: avoid;
@@ -411,7 +411,7 @@ img {
   height: auto;
   margin: 10px auto;
   border-radius: 8px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--rule-color, #e5e7eb);
   page-break-inside: avoid;
   break-inside: avoid;
 }
@@ -425,7 +425,7 @@ figure {
 
 figcaption {
   font-size: 11px;
-  color: #64748b;
+  color: var(--doc-muted, #64748b);
   margin-top: 4px;
 }
 
@@ -442,7 +442,7 @@ figcaption {
 
 .divider, hr {
   border: none;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--rule-color, #e5e7eb);
   margin: 14px 0;
 }
 
@@ -582,14 +582,14 @@ del {
   height: 15px;
   margin-top: 3px;
   border-radius: 4px;
-  border: 1.5px solid #94a3b8;
+  border: 1.5px solid var(--doc-muted, #94a3b8);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 10px;
   font-weight: 700;
   flex-shrink: 0;
-  background: #ffffff;
+  background: var(--paper-bg, #ffffff);
 }
 
 .task-box.checked {
@@ -599,21 +599,21 @@ del {
 }
 
 .task-done .task-text {
-  color: #64748b;
+  color: var(--doc-muted, #64748b);
   text-decoration: line-through;
 }
 
 .math-block {
   margin: 12px 0;
   padding: 12px 16px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--surface-bg, #f8fafc);
+  border: 1px solid var(--rule-color, #e2e8f0);
   border-radius: 8px;
   text-align: center;
   font-family: "Times New Roman", "Songti SC", Georgia, serif;
   font-size: 1.08em;
   line-height: 1.8;
-  color: #0f172a;
+  color: var(--doc-ink, #0f172a);
   page-break-inside: avoid;
   break-inside: avoid;
 }
@@ -621,7 +621,7 @@ del {
 .math-inline {
   font-family: "Times New Roman", "Songti SC", Georgia, serif;
   padding: 0 2px;
-  color: #0f172a;
+  color: var(--doc-ink, #0f172a);
 }
 
 .math-text {
@@ -640,7 +640,7 @@ del {
 }
 
 .math-num {
-  border-bottom: 1px solid #1e293b;
+  border-bottom: 1px solid var(--doc-ink, #1e293b);
   padding: 0 4px 1px;
 }
 
@@ -654,8 +654,28 @@ del {
 }
 
 .math-radicand {
-  border-top: 1px solid #1e293b;
+  border-top: 1px solid var(--doc-ink, #1e293b);
   padding: 0 3px;
+}
+
+.math-arrow {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 4px;
+  line-height: 1;
+}
+
+.math-arrow-cond {
+  font-size: 0.72em;
+  color: var(--doc-muted, #475569);
+  padding: 0 4px;
+}
+
+.math-arrow-shaft {
+  font-size: 1.1em;
+  line-height: 0.9;
 }
 
 .fn-ref a {
@@ -668,14 +688,14 @@ del {
 .footnotes {
   margin-top: 20px;
   padding-top: 10px;
-  border-top: 1px dashed #cbd5e1;
+  border-top: 1px dashed var(--rule-color, #cbd5e1);
   font-size: 11.5px;
-  color: #475569;
+  color: var(--doc-muted, #475569);
 }
 
 .footnotes-title {
   font-weight: 700;
-  color: #334155;
+  color: var(--doc-ink, #334155);
   margin-bottom: 6px;
 }
 
@@ -695,7 +715,7 @@ del {
   border-radius: 999px;
 }
 
-/* ---------- 高清长图 PNG 渲染模式 ---------- */
+/* ---------- 高清长图 PNG 渲染模式（遵循页边距设置，取消图片压扁限高） ---------- */
 body.is-png-export {
   position: relative;
   min-height: 100%;
@@ -704,6 +724,18 @@ body.is-png-export {
 
 body.is-png-export .page-shell {
   padding: 24px 26px 28px;
+}
+
+body.is-png-export.png-margin-narrow .page-shell {
+  padding: 14px 16px 18px;
+}
+
+body.is-png-export.png-margin-wide .page-shell {
+  padding: 36px 40px 42px;
+}
+
+body.is-png-export img {
+  max-height: none;
 }
 
 body.is-png-export .watermark-layer {

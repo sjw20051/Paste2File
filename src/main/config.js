@@ -51,7 +51,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   clipboardGuardMinChars: 400,
   shortcut: 'CommandOrControl+Shift+V',
   autoPaste: true,
-  cleanupDays: 7,
+  cleanupDays: 0,
+  customOutputDir: '',
   openAtLogin: false,
   showNotification: true
 });

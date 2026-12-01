@@ -5,6 +5,8 @@
  *           历史记录入库、过期文件清理及原生剪贴板回写/自动粘贴。
  */
 
+const fs = require('fs');
+const path = require('path');
 const { clipboard, Notification, shell } = require('electron');
 const { getPasteKeyLabel } = require('./config');
 const {
@@ -253,7 +255,9 @@ function createConversionService({ store, onToast, onStateChange, onBeforeClipbo
       } else {
         store.addHistory(record);
       }
-      cleanupOldFiles(store.outputDir, settings.cleanupDays);
+      if (!settings.customOutputDir) {
+        cleanupOldFiles(store.defaultOutputDir, settings.cleanupDays);
+      }
 
       if (typeof onBeforeClipboardWrite === 'function') onBeforeClipboardWrite();
       const bridgeResult = await deliverGeneratedFile(generated.filePath, {
@@ -324,7 +328,9 @@ function createConversionService({ store, onToast, onStateChange, onBeforeClipbo
         });
       }
 
-      cleanupOldFiles(store.outputDir, settings.cleanupDays);
+      if (!settings.customOutputDir) {
+        cleanupOldFiles(store.defaultOutputDir, settings.cleanupDays);
+      }
       await onStateChange();
 
       const msg = isMerge
@@ -342,11 +348,80 @@ function createConversionService({ store, onToast, onStateChange, onBeforeClipbo
     }
   }
 
+  async function convertPayloadToPath(payload, targetFilePath, { openAfter = false } = {}) {
+    const settings = store.getSettings();
+    const input = normalizePayload(payload);
+    const invalid = validateInput(input, settings, 'manual');
+    if (invalid) {
+      onToast('warn', invalid.message);
+      return { ok: false, reason: invalid.reason, message: invalid.message };
+    }
+    if (busy) {
+      return { ok: false, reason: 'BUSY', message: '正在执行转档任务，请稍候。' };
+    }
+
+    busy = true;
+    const startedAt = Date.now();
+    const tmpStageDir = path.join(store.defaultOutputDir, `.saveas_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+    try {
+      fs.mkdirSync(tmpStageDir, { recursive: true });
+      const targetParsed = path.parse(targetFilePath);
+      const generated = await exportContent(
+        { ...input, customFileName: targetParsed.name },
+        tmpStageDir,
+        settings,
+        new Date()
+      );
+
+      fs.mkdirSync(targetParsed.dir, { recursive: true });
+      await fs.promises.copyFile(generated.filePath, targetFilePath);
+      const finalStat = await fs.promises.stat(targetFilePath);
+
+      // 若超长 PNG 生成多张分段图，一并复制到目标目录
+      const extraSaved = [];
+      if (Array.isArray(generated.extraFiles) && generated.extraFiles.length > 0) {
+        for (let idx = 0; idx < generated.extraFiles.length; idx += 1) {
+          const extraDest = path.join(targetParsed.dir, `${targetParsed.name}_P${idx + 2}${targetParsed.ext}`);
+          await fs.promises.copyFile(generated.extraFiles[idx], extraDest);
+          extraSaved.push(extraDest);
+        }
+      }
+
+      const finalGenerated = {
+        ...generated,
+        filePath: targetFilePath,
+        fileName: path.basename(targetFilePath),
+        sizeBytes: finalStat.size,
+        extraFiles: extraSaved
+      };
+      const record = buildHistoryRecord(finalGenerated, input, Date.now() - startedAt);
+      store.addHistory(record);
+
+      if (typeof onBeforeClipboardWrite === 'function') onBeforeClipboardWrite();
+      const bridgeResult = await copyFileToClipboard(targetFilePath);
+      if (openAfter) await shell.openPath(targetFilePath);
+
+      const partTip = extraSaved.length ? `（共 ${extraSaved.length + 1} 张长图）` : '';
+      const msg = `已另存为 ${finalGenerated.fileName}（${formatBytes(finalStat.size)}）${partTip}并同步放入剪贴板。`;
+      onToast('success', msg);
+      await onStateChange();
+      return { ok: true, file: record, bridge: bridgeResult, message: msg };
+    } catch (err) {
+      const msg = `另存为失败：${err.message}`;
+      onToast('error', msg);
+      return { ok: false, reason: 'ERROR', message: msg };
+    } finally {
+      fs.rmSync(tmpStageDir, { recursive: true, force: true });
+      busy = false;
+    }
+  }
+
   return {
     notify,
     readClipboardContent,
     convertClipboard,
     convertPayload,
+    convertPayloadToPath,
     convertBatch
   };
 }

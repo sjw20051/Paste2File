@@ -72,21 +72,84 @@ function extractZipEntry(buffer, targetName) {
   return '';
 }
 
-function extractParagraphText(pXml) {
-  let out = '';
-  const tokenRe = /<w:t(?:\s+[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br(?:\s+[^>]*)?\/>/g;
-  let match = tokenRe.exec(pXml);
-  while (match) {
-    if (match[1] !== undefined) {
-      out += decodeXmlEntities(match[1]);
-    } else if (match[0].startsWith('<w:tab')) {
-      out += '  ';
-    } else {
-      out += '\n';
-    }
-    match = tokenRe.exec(pXml);
+function isXmlFlagEnabled(rPrXml, tagName) {
+  if (!rPrXml) return false;
+  const re = new RegExp(`<w:${tagName}(?:\\s*\\/>|\\s+w:val="([^"]+)")`, 'i');
+  const m = rPrXml.match(re);
+  if (!m) return false;
+  if (!m[1]) return true;
+  return !/^(?:0|false|none)$/i.test(m[1].trim());
+}
+
+function extractRunInlineText(runXml, { preserveInline = true, isHeading = false } = {}) {
+  const rPrMatch = runXml.match(/<w:rPr[^>]*>([\s\S]*?)<\/w:rPr>/i);
+  const rPr = rPrMatch ? rPrMatch[1] : '';
+
+  let raw = '';
+  const innerRe = /<w:t(?:\s+[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br(?:\s+[^>]*)?\/>/g;
+  let m = innerRe.exec(runXml);
+  while (m) {
+    if (m[1] !== undefined) raw += decodeXmlEntities(m[1]);
+    else if (m[0].startsWith('<w:tab')) raw += '  ';
+    else raw += '\n';
+    m = innerRe.exec(runXml);
   }
-  return out.trim();
+  if (!raw || !preserveInline) return raw;
+
+  const vertMatch = rPr.match(/<w:vertAlign\s+w:val="(superscript|subscript)"/i);
+  const vert = vertMatch ? vertMatch[1].toLowerCase() : '';
+  const bold = !isHeading && isXmlFlagEnabled(rPr, 'b');
+  const italic = isXmlFlagEnabled(rPr, 'i');
+  const strike = isXmlFlagEnabled(rPr, 'strike');
+  const highlight = /<w:highlight\s+w:val="(?!none)[^"]+"/i.test(rPr);
+
+  const lead = raw.match(/^\s*/)[0];
+  const trail = raw.match(/\s*$/)[0];
+  let core = raw.trim();
+  if (!core) return raw;
+
+  if (vert === 'superscript') {
+    core = `^${core}^`;
+  } else if (vert === 'subscript') {
+    core = `~${core}~`;
+  } else {
+    if (strike) core = `~~${core}~~`;
+    if (italic) core = `*${core}*`;
+    if (bold) core = `**${core}**`;
+    if (highlight) core = `==${core}==`;
+  }
+  return `${lead}${core}${trail}`;
+}
+
+function extractParagraphText(pXml, opts = {}) {
+  const runs = [];
+  const runRe = /<w:r(?:\s+[^>]*)?>[\s\S]*?<\/w:r>/g;
+  let match = runRe.exec(pXml);
+  while (match) {
+    runs.push(extractRunInlineText(match[0], opts));
+    match = runRe.exec(pXml);
+  }
+
+  if (runs.length === 0) {
+    let fallback = '';
+    const tokenRe = /<w:t(?:\s+[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br(?:\s+[^>]*)?\/>/g;
+    let m = tokenRe.exec(pXml);
+    while (m) {
+      if (m[1] !== undefined) fallback += decodeXmlEntities(m[1]);
+      else if (m[0].startsWith('<w:tab')) fallback += '  ';
+      else fallback += '\n';
+      m = tokenRe.exec(pXml);
+    }
+    return fallback.trim();
+  }
+
+  // 合并相邻同类标记（避免拆分的 run 出现 **a****b** 或 *R**S*）
+  return runs
+    .join('')
+    .replace(/\*\*\*\*/g, '')
+    .replace(/~~~~/g, '')
+    .replace(/====/g, '')
+    .trim();
 }
 
 function detectHeadingLevel(pXml) {
@@ -115,6 +178,7 @@ function convertTableXmlToMarkdown(tblXml) {
   const trRe = /<w:tr(?:\s+[^>]*)?>([\s\S]*?)<\/w:tr>/g;
   let trMatch = trRe.exec(tblXml);
   while (trMatch) {
+    const isHeaderRow = rows.length === 0 || /<w:tblHeader(?:\s*\/>|\s+[^>]*>)/i.test(trMatch[1]);
     const cells = [];
     const tcRe = /<w:tc(?:\s+[^>]*)?>([\s\S]*?)<\/w:tc>/g;
     let tcMatch = tcRe.exec(trMatch[1]);
@@ -123,7 +187,7 @@ function convertTableXmlToMarkdown(tblXml) {
       const pRe = /<w:p(?:\s+[^>]*)?>([\s\S]*?)<\/w:p>/g;
       let pMatch = pRe.exec(tcMatch[1]);
       while (pMatch) {
-        const t = extractParagraphText(pMatch[1]);
+        const t = extractParagraphText(pMatch[1], { preserveInline: true, isHeading: isHeaderRow });
         if (t) pTexts.push(t);
         pMatch = pRe.exec(tcMatch[1]);
       }
@@ -171,22 +235,24 @@ function extractDocxToMarkdown(buffer) {
       const mdTable = convertTableXmlToMarkdown(chunk);
       if (mdTable) blocks.push(mdTable);
     } else {
-      const text = extractParagraphText(chunk);
+      const hLevel = detectHeadingLevel(chunk);
+      const text = extractParagraphText(chunk, { preserveInline: true, isHeading: hLevel > 0 });
       if (text) {
         // 跳过秒贴自动生成的元信息副行，避免二次导入时重复堆叠
         if (/^生成时间：.+?\|\s*约\s*[\d,]+\s*字/.test(text)) {
           match = tokenRe.exec(bodyXml);
           continue;
         }
-        const hLevel = detectHeadingLevel(chunk);
         if (hLevel > 0 && text.length <= 80 && !text.startsWith('#')) {
           blocks.push(`${'#'.repeat(hLevel)} ${text}`);
-        } else if (text.startsWith('☑ ')) {
-          blocks.push(`- [x] ${text.slice(2).trim()}`);
-        } else if (text.startsWith('☐ ')) {
-          blocks.push(`- [ ] ${text.slice(2).trim()}`);
-        } else if (text.startsWith('•  ') || text.startsWith('• ')) {
-          blocks.push(`- ${text.replace(/^•\s+/, '')}`);
+        } else if (/^(?:\*\*)?☑(?:\*\*)?\s+/.test(text)) {
+          const body = text.replace(/^(?:\*\*)?☑(?:\*\*)?\s+/, '').replace(/^~~([\s\S]+)~~$/, '$1').trim();
+          blocks.push(`- [x] ${body}`);
+        } else if (/^(?:\*\*)?☐(?:\*\*)?\s+/.test(text)) {
+          const body = text.replace(/^(?:\*\*)?☐(?:\*\*)?\s+/, '').trim();
+          blocks.push(`- [ ] ${body}`);
+        } else if (/^(?:\*\*)?•(?:\*\*)?\s+/.test(text)) {
+          blocks.push(`- ${text.replace(/^(?:\*\*)?•(?:\*\*)?\s+/, '').trim()}`);
         } else {
           blocks.push(text);
         }

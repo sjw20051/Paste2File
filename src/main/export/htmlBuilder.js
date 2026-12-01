@@ -14,7 +14,7 @@ const {
   LINE_HEIGHT_OPTIONS,
   resolveThemePreset
 } = require('../config');
-const { formatDateTime, escapeHtml, extractTitle } = require('../parser/filename');
+const { formatDateTime, escapeHtml, extractDisplayTitle, stripLeadingMatchingHeading } = require('../parser/filename');
 const { detectDialogueTurns, resolveSpeakerRole } = require('../parser/dialogue');
 const { renderMarkdownBlocks } = require('../parser/markdown');
 const {
@@ -182,7 +182,8 @@ function wrapPrintDocument({
   const finalTitle = overrides.customTitle || title;
   const metaMarkup = metaItems.map((item) => `<span>${escapeHtml(item)}</span>`).join('');
   const headerText = overrides.customHeader || String(options.headerText || '').trim();
-  const customHeaderHtml = headerText
+  // PDF 导出由打印引擎 headerTemplate 原生渲染页眉，不再在首页正文重复输出
+  const customHeaderHtml = headerText && !options.isPdfExport
     ? `<div class="doc-custom-header"><span>${escapeHtml(headerText)}</span><span>${escapeHtml(formattedTime)}</span></div>`
     : '';
   const effectiveWatermark = overrides.customWatermark === 'NONE'
@@ -220,7 +221,11 @@ function wrapPrintDocument({
     : '';
   const bodyClasses = [];
   if (isPreview) bodyClasses.push('is-preview');
-  if (isPngExport) bodyClasses.push('is-png-export');
+  if (isPngExport) {
+    bodyClasses.push('is-png-export');
+    const marginKey = ['narrow', 'normal', 'wide'].includes(options.pdfMargin) ? options.pdfMargin : 'normal';
+    bodyClasses.push(`png-margin-${marginKey}`);
+  }
   const bodyClass = bodyClasses.length ? ` class="${bodyClasses.join(' ')}"` : '';
   const cspMeta = isPngExport
     ? '\n  <meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:;" />'
@@ -255,7 +260,7 @@ function buildTextDocumentHtml(rawText, options = {}) {
   const normalized = String(rawText || '').replace(/\r\n?/g, '\n').trim();
   const detectDialogue = options.detectDialogue !== false;
   const createdAt = options.createdAt instanceof Date ? options.createdAt : new Date();
-  const title = options.title || extractTitle(normalized);
+  const title = options.title || extractDisplayTitle(normalized);
   const { full: formattedTime } = formatDateTime(createdAt);
 
   const charCount = normalized.replace(/\s/g, '').length;
@@ -278,7 +283,8 @@ function buildTextDocumentHtml(rawText, options = {}) {
     });
     bodyHtml = `<div class="dialogue-list">${cards.join('\n')}</div>`;
   } else {
-    const renderedBody = `<article class="doc-body">${renderMarkdownBlocks(normalized)}</article>`;
+    const bodySource = stripLeadingMatchingHeading(normalized, title);
+    const renderedBody = `<article class="doc-body">${renderMarkdownBlocks(bodySource)}</article>`;
     const { tocHtml, bodyHtml: withAnchors } = injectDocumentToc(renderedBody, Boolean(options.includeToc));
     bodyHtml = tocHtml ? `${tocHtml}\n${withAnchors}` : withAnchors;
   }
@@ -306,13 +312,20 @@ function buildTextDocumentHtml(rawText, options = {}) {
 function buildRichDocumentHtml(sanitizedHtml, options = {}) {
   const createdAt = options.createdAt instanceof Date ? options.createdAt : new Date();
   const plainFallback = options.plainText || stripHtmlTags(sanitizedHtml);
-  const title = options.title || extractTitle(plainFallback, '图文表格文档');
+  const title = options.title || extractDisplayTitle(plainFallback, '图文表格文档');
   const { full: formattedTime } = formatDateTime(createdAt);
 
   const extraFigures = !/<img[\s>]/i.test(sanitizedHtml)
     ? renderImageFigures(options.extraImages || [])
     : '';
-  const mergedHtml = extraFigures ? `${sanitizedHtml}\n${extraFigures}` : sanitizedHtml;
+  let mergedHtml = extraFigures ? `${sanitizedHtml}\n${extraFigures}` : sanitizedHtml;
+  const leadingH1 = mergedHtml.match(/^\s*<h1[^>]*>([\s\S]*?)<\/h1>\s*/i);
+  if (leadingH1) {
+    const h1Plain = stripHtmlTags(leadingH1[1]).replace(/\s+/g, ' ').trim();
+    if (h1Plain && (h1Plain === title || h1Plain.startsWith(title) || title.startsWith(h1Plain))) {
+      mergedHtml = mergedHtml.slice(leadingH1[0].length);
+    }
+  }
 
   const hasTable = /<table[\s>]/i.test(mergedHtml);
   const hasImg = /<img[\s>]/i.test(mergedHtml);
@@ -369,7 +382,7 @@ function buildImageDocumentHtml(imageItems, options = {}) {
 function buildEditedDocumentHtml(sanitizedBodyHtml, options = {}) {
   const createdAt = options.createdAt instanceof Date ? options.createdAt : new Date();
   const plainFallback = options.plainText || stripHtmlTags(sanitizedBodyHtml);
-  const title = options.title || extractTitle(plainFallback, '精修文档');
+  const title = options.title || extractDisplayTitle(plainFallback, '精修文档');
   const { full: formattedTime } = formatDateTime(createdAt);
   const charCount = String(plainFallback || '').replace(/\s/g, '').length;
   const readMinutes = Math.max(1, Math.round(charCount / 400));
@@ -394,7 +407,7 @@ function buildPreviewHtml(rawPayload = {}, settings = {}) {
   const payload = redacted.payload;
   const text = String(payload.text || '');
   const rawHtml = String(payload.html || '');
-  const editedHtml = String(rawPayload.editedHtml || '').trim();
+  const editedHtml = String(payload.editedHtml || '').trim();
   const docOverrides = rawPayload.docOverrides && typeof rawPayload.docOverrides === 'object' ? rawPayload.docOverrides : {};
   const images = Array.isArray(payload.images) ? payload.images.filter(Boolean) : [];
   const previewOpts = {

@@ -23,6 +23,25 @@ function escapeRegExp(str) {
 }
 
 /**
+ * 标准银行卡号 Luhn（模 10）校验，避免误伤 16-19 位业务订单号或物流单号
+ */
+function isValidLuhn(digits) {
+  if (!/^\d{16,19}$/.test(digits)) return false;
+  let sum = 0;
+  let doubleIt = false;
+  for (let i = digits.length - 1; i >= 0; i -= 1) {
+    let n = digits.charCodeAt(i) - 48;
+    if (doubleIt) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+    doubleIt = !doubleIt;
+  }
+  return sum % 10 === 0;
+}
+
+/**
  * 解析用户自定义脱敏词典（支持换行/中文逗号分隔；支持“原词=>替换词”格式）
  */
 function parseCustomTerms(rawTerms) {
@@ -89,7 +108,7 @@ function applyRedactionToSegment(segment, rules, customEntries, counts) {
       /(?<!\d)(\d{4})(?:[ -]?\d{4}){2,3}[ -]?(\d{3,4})(?!\d)/g,
       (full, head, tail) => {
         const digits = full.replace(/[ -]/g, '');
-        if (digits.length < 16 || digits.length > 19) return full;
+        if (!isValidLuhn(digits)) return full;
         bump('bankCard');
         return `${head} •••• •••• ${tail}`;
       }
@@ -98,10 +117,10 @@ function applyRedactionToSegment(segment, rules, customEntries, counts) {
 
   if (rules.phone) {
     out = out.replace(
-      /(?<!\d)(1[3-9]\d)(\d{4})(\d{4})(?!\d)/g,
-      (_, p1, _p2, p3) => {
+      /(?<!\d)(1[3-9]\d)([ -]?)(\d{4})\2(\d{4})(?!\d)/g,
+      (_, p1, sep, _p2, p3) => {
         bump('phone');
-        return `${p1}••••${p3}`;
+        return `${p1}${sep}••••${sep}${p3}`;
       }
     );
   }
@@ -198,11 +217,12 @@ function redactHtml(html, options = {}) {
 function redactPayload(payload = {}, settings = {}) {
   const text = String(payload.text || '');
   const html = String(payload.html || '');
+  const editedHtml = String(payload.editedHtml || '');
   const images = Array.isArray(payload.images) ? payload.images : [];
 
   if (!settings.redactEnabled) {
     return {
-      payload: { ...payload, text, html, images },
+      payload: { ...payload, text, html, editedHtml, images },
       applied: false,
       hitCount: 0,
       counts: {},
@@ -211,16 +231,20 @@ function redactPayload(payload = {}, settings = {}) {
   }
 
   const textRes = redactText(text, settings);
-  const htmlRes = html ? redactHtml(html, settings) : { html: '', hitCount: 0, counts: {} };
+  const htmlRes = html ? redactHtml(html, settings) : { html: '', hitCount: 0, counts: {}, summaryText: '未检测到敏感信息' };
+  const editedRes = editedHtml ? redactHtml(editedHtml, settings) : { html: '', hitCount: 0, counts: {}, summaryText: '未检测到敏感信息' };
 
-  // 当同时存在 text 与 html 时，避免把同一处敏感词重复计两次，以较大命中集合为主展示
-  const primaryStats = textRes.hitCount >= htmlRes.hitCount ? textRes : htmlRes;
+  // 若存在精修终稿，以精修终稿命中数优先；否则在 text/html 中取较大集合，避免重复计数
+  const primaryStats = editedHtml
+    ? editedRes
+    : (textRes.hitCount >= htmlRes.hitCount ? textRes : htmlRes);
 
   return {
     payload: {
       ...payload,
       text: textRes.text,
       html: htmlRes.html,
+      editedHtml: editedRes.html,
       images
     },
     applied: true,
@@ -232,6 +256,7 @@ function redactPayload(payload = {}, settings = {}) {
 
 module.exports = {
   RULE_LABELS,
+  isValidLuhn,
   parseCustomTerms,
   redactText,
   redactHtml,

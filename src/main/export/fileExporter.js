@@ -18,6 +18,7 @@ const {
 } = require('../config');
 const {
   buildConfiguredFilename,
+  extractDisplayTitle,
   escapeHtml,
   formatTxtContent
 } = require('../parser/filename');
@@ -29,7 +30,7 @@ const {
 } = require('../parser/htmlSanitizer');
 const { htmlToMarkdown, buildMarkdownDocument } = require('../parser/htmlToMarkdown');
 const { extractDocxToMarkdown } = require('../parser/docxReader');
-const { redactPayload, redactHtml } = require('../parser/redactor');
+const { redactPayload } = require('../parser/redactor');
 const {
   buildTextDocumentHtml,
   buildRichDocumentHtml,
@@ -268,7 +269,8 @@ async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date(
     detectDialogue: options.detectDialogue !== false,
     createdAt: now,
     standaloneHtml: ext === 'html',
-    isPngExport: ext === 'png'
+    isPngExport: ext === 'png',
+    isPdfExport: ext === 'pdf'
   };
 
   // 若用户在右侧成稿区进行了可视化精修，优先直接采用安全净化后的精修终稿
@@ -284,12 +286,13 @@ async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date(
         now,
         '精修文档'
       );
+      const displayTitle = overrideTitle || extractDisplayTitle(plainSource, title || '精修文档');
       const html = buildEditedDocumentHtml(inlined, {
         ...renderOptions,
-        title: overrideTitle || title,
+        title: displayTitle,
         plainText: plainSource
       });
-      return { html, title: overrideTitle || title, fileName, mode: 'edited' };
+      return { html, title: displayTitle, fileName, mode: 'edited' };
     }
   }
 
@@ -311,25 +314,27 @@ async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date(
         now,
         '图文表格文档'
       );
+      const displayTitle = overrideTitle || extractDisplayTitle(plainSource, title || '图文表格文档');
       const html = buildRichDocumentHtml(inlined, {
         ...renderOptions,
-        title: overrideTitle || title,
+        title: displayTitle,
         plainText: plainSource,
         extraImages: images
       });
-      return { html, title: overrideTitle || title, fileName, mode: 'rich-html' };
+      return { html, title: displayTitle, fileName, mode: 'rich-html' };
     }
   }
 
   const effectiveText = text.trim() ? text : stripHtmlTags(rawHtml);
   const { title, fileName } = buildConfiguredFilename(overrideTitle || effectiveText, ext, options, now);
+  const displayTitle = overrideTitle || extractDisplayTitle(effectiveText, title);
   const html = buildTextDocumentHtml(effectiveText, {
     ...renderOptions,
-    title: overrideTitle || title,
+    title: displayTitle,
     extraImages: images
   });
   const mode = html.includes('class="dialogue-list"') ? 'dialogue' : 'markdown';
-  return { html, title: overrideTitle || title, fileName, mode };
+  return { html, title: displayTitle, fileName, mode };
 }
 
 async function exportTxtFile(text, outputDir, now = new Date(), options = {}) {
@@ -457,14 +462,7 @@ async function exportPdfFile(payload, outputDir, options = {}, now = new Date())
 async function exportContent(rawPayload, outputDir, settings, now = new Date()) {
   const baseInput = typeof rawPayload === 'string' ? { text: rawPayload } : (rawPayload || {});
   const redacted = redactPayload(baseInput, settings);
-  let editedHtml = String(baseInput.editedHtml || '').trim();
-  let extraRedactHits = 0;
-  if (editedHtml && settings.redactEnabled) {
-    const redEdited = redactHtml(editedHtml, settings.redactRules, settings.customRedactTerms);
-    editedHtml = redEdited.html;
-    extraRedactHits = redEdited.hitCount;
-  }
-
+  const editedHtml = String(redacted.payload.editedHtml || '').trim();
   const input = {
     ...redacted.payload,
     editedHtml
@@ -475,7 +473,7 @@ async function exportContent(rawPayload, outputDir, settings, now = new Date()) 
     docOverrides,
     overwriteFilePath: baseInput.overwriteFilePath || settings.overwriteFilePath || '',
     customFileName: baseInput.customFileName || settings.customFileName || '',
-    _redactHitCount: redacted.applied ? Math.max(redacted.hitCount, extraRedactHits) : 0
+    _redactHitCount: redacted.applied ? redacted.hitCount : 0
   };
 
   let res;

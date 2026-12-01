@@ -29,6 +29,7 @@ const SAFE_EDITOR_CLASSES = new Set([
   'md-h1', 'md-h2', 'md-h3', 'md-h4',
   'task-list', 'task-item', 'task-done', 'task-box', 'checked', 'task-text',
   'math-block', 'math-inline', 'math-frac', 'math-num', 'math-den', 'math-sqrt', 'math-radicand', 'math-text',
+  'math-arrow', 'math-arrow-cond', 'math-arrow-shaft',
   'fn-ref', 'footnotes', 'footnotes-title', 'img-missing'
 ]);
 

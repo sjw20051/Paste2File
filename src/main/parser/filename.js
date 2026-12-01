@@ -12,6 +12,7 @@ const WINDOWS_RESERVED_NAMES = new Set([
 ]);
 
 const MAX_TITLE_LENGTH = 22;
+const MAX_DISPLAY_TITLE_LENGTH = 80;
 
 function pad2(value) {
   return String(value).padStart(2, '0');
@@ -72,6 +73,83 @@ function sanitizeTitleForFilename(rawLine) {
     return '';
   }
   return cleaned;
+}
+
+function sanitizeDisplayTitle(rawLine) {
+  if (!rawLine) return '';
+  const isExplicitHeading = /^\s*#{1,4}\s+/.test(String(rawLine));
+  let cleaned = String(rawLine)
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/^[#>*\-•·|\s]+/, '')
+    .replace(/^\d+[.)、]\s*/, '')
+    .replace(/^`+|`+$/g, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const prefixMatch = cleaned.match(/^([^：:]{1,12})[：:]\s*(.+)$/);
+  if (prefixMatch && prefixMatch[2].trim().length >= 3) {
+    cleaned = prefixMatch[2].trim();
+  }
+
+  // 非显式 # 标题的普通长段落，优先在首个完整句末截断，避免把整段正文拖进大标题
+  if (!isExplicitHeading && cleaned.length > 34) {
+    const sentMatch = cleaned.match(/^(.{6,48}?)[。！？!?](?:\s|$|.)/);
+    if (sentMatch && sentMatch[1]) {
+      cleaned = sentMatch[1].trim();
+    }
+  }
+
+  cleaned = cleaned.replace(/[。，,、；;！!？?.…\s]+$/g, '').trim();
+  if (cleaned.length > MAX_DISPLAY_TITLE_LENGTH) {
+    cleaned = `${cleaned.slice(0, MAX_DISPLAY_TITLE_LENGTH).trim()}…`;
+  }
+  return cleaned;
+}
+
+function extractDisplayTitle(text, fallback = '长文文档') {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (/^[-_=*`~|:\s]{3,}$/.test(trimmed)) continue;
+    if (/^.{1,20}\s+(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}\s+)?\d{1,2}:\d{2}(?::\d{2})?$/.test(trimmed)) {
+      continue;
+    }
+    const candidate = sanitizeDisplayTitle(trimmed);
+    if (candidate.length >= 2) return candidate;
+  }
+  return fallback;
+}
+
+/**
+ * 若正文首个非空行是与版头主标题重合的 Markdown 一级标题（# ...），则自动剥离避免双标题堆叠
+ */
+function stripLeadingMatchingHeading(markdownText, displayTitle) {
+  const normalized = String(markdownText || '').replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  const firstIdx = lines.findIndex((ln) => ln.trim().length > 0);
+  if (firstIdx === -1) return normalized;
+
+  const firstTrimmed = lines[firstIdx].trim();
+  const h1Match = firstTrimmed.match(/^#\s+(.+)$/);
+  if (!h1Match) return normalized;
+
+  const headingClean = sanitizeDisplayTitle(h1Match[1]);
+  const titleClean = sanitizeDisplayTitle(displayTitle);
+  if (
+    headingClean &&
+    titleClean &&
+    (headingClean === titleClean || headingClean.startsWith(titleClean) || titleClean.startsWith(headingClean))
+  ) {
+    const rest = lines.slice(firstIdx + 1);
+    while (rest.length > 0 && !rest[0].trim()) rest.shift();
+    return rest.join('\n');
+  }
+  return normalized;
 }
 
 function extractTitle(text, fallback = '长文文档') {
@@ -168,9 +246,12 @@ module.exports = {
   formatDateTime,
   escapeHtml,
   sanitizeTitleForFilename,
+  sanitizeDisplayTitle,
   sanitizeCustomFilename,
   sanitizePrefix,
   extractTitle,
+  extractDisplayTitle,
+  stripLeadingMatchingHeading,
   buildSmartFilename,
   buildConfiguredFilename,
   formatTxtContent

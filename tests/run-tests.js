@@ -16,7 +16,7 @@ const { detectDialogueTurns } = require('../src/main/parser/dialogue');
 const { renderMarkdownBlocks } = require('../src/main/parser/markdown');
 const { stripHtmlTags, shouldUseRichHtml, sanitizeRichHtml, sanitizeEditedDocumentHtml } = require('../src/main/parser/htmlSanitizer');
 const { htmlToMarkdown, buildMarkdownDocument } = require('../src/main/parser/htmlToMarkdown');
-const { extractDocxToMarkdown } = require('../src/main/parser/docxReader');
+const { extractZipEntry, extractDocxToMarkdown } = require('../src/main/parser/docxReader');
 const { redactText, redactHtml, redactPayload } = require('../src/main/parser/redactor');
 const { analyzeContent } = require('../src/main/parser/analyzer');
 const {
@@ -282,7 +282,7 @@ async function run() {
       );
       const store = new AppStore(tmpDir);
       assert.strictEqual(store.getSettings().format, 'pdf');
-      assert.strictEqual(store.getSettings().cleanupDays, 7);
+      assert.strictEqual(store.getSettings().cleanupDays, 0);
       assert.strictEqual(store.getSettings().autoPaste, true);
       store.updateSettings({ format: 'txt', pdfStyle: 'a4', cleanupDays: 30, preserveRichFormat: false });
       const reloaded = new AppStore(tmpDir);
@@ -358,7 +358,7 @@ async function run() {
       createdAt: fixedDate
     });
     assert(reportHtml.includes('class="doc-toc"'));
-    assert(reportHtml.includes('内容目录（共 3 节）'));
+    assert(reportHtml.includes('内容目录（共 2 节）'));
     assert(reportHtml.includes('秒贴测试页眉'));
     assert(reportHtml.includes('商务公文'));
     assert(reportHtml.includes('watermark-layer'));
@@ -832,6 +832,82 @@ async function run() {
       const patched = store.updateHistoryItem('rec_1', { title: '新标题', sizeBytes: 256 });
       assert.strictEqual(patched.title, '新标题');
       assert.strictEqual(store.getHistory()[0].sizeBytes, 256);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('全面打磨回归：精修脱敏、Luhn防误伤、公式化学式、标题去重、Word大纲与自定义目录', async () => {
+    // 1. 精修终稿脱敏与预览同步 + 银行卡 Luhn 防误伤 + 带分隔手机号匹配
+    const redPrev = buildPreviewHtml(
+      {
+        text: '原文',
+        editedHtml: '<div class="doc-body"><p>联系 138-1234-5678，订单号 1234567890123456，项目 极光核心。</p></div>'
+      },
+      { format: 'pdf', redactEnabled: true, customRedactTerms: '极光核心=>【某项目】' }
+    );
+    assert(redPrev.includes('138-••••-5678'), '带短横线手机号应脱敏');
+    assert(redPrev.includes('1234567890123456'), '非 Luhn 订单号不应误伤');
+    assert(redPrev.includes('【某项目】'), '精修终稿预览应应用自定义脱敏词典');
+    assert(!redPrev.includes('极光核心'));
+
+    // 2. 长标题不腰斩 + 首行 H1 去重 + PDF 正文不重复印页眉
+    const longTitleText = '# 关于 2026 年度不对称催化研究进展与跨底物泛化性能评估的完整总结报告\n\n## 第一节\n正文内容';
+    const cleanPdfMarkup = buildTextDocumentHtml(longTitleText, {
+      pdfStyle: 'a4',
+      headerText: '内部评审页眉',
+      isPdfExport: true,
+      createdAt: fixedDate
+    });
+    assert(cleanPdfMarkup.includes('关于 2026 年度不对称催化研究进展与跨底物泛化性能评估的完整总结报告'));
+    assert(!cleanPdfMarkup.includes('class="md-h1"'), '与版头重合的首行 H1 不应在正文重复出现');
+    assert(!cleanPdfMarkup.includes('class="doc-custom-header"'), 'PDF 模式正文顶部不应重复渲染页眉');
+
+    // 3. 升级版离线数学/化学公式引擎 + 表格内绝对值不拆列
+    const chemMd = [
+      '$$\\Delta\\Delta G^\\ddagger = -RT \\ln\\left(\\frac{k_R}{k_S}\\right)$$',
+      '$$\\frac{\\Delta G^{\\ddagger}}{RT} \\quad \\ce{Fe^3+ + 3OH- -> Fe(OH)3}$$',
+      '反应条件：\\(\\ce{H2O} \\xrightarrow{THF, 0^\\circ C} \\ce{CO2}\\)',
+      '',
+      '| 指标 | 表达式 |',
+      '| --- | --- |',
+      '| 偏差 | $|\\Delta\\Delta G|$ |'
+    ].join('\n');
+    const chemHtml = renderMarkdownBlocks(chemMd);
+    assert(!chemHtml.includes('\\ln'), '不应残留 \\ln');
+    assert(!chemHtml.includes('\\left'), '不应残留 \\left');
+    assert(!chemHtml.includes('\\frac'), '嵌套花括号分数应完整解析');
+    assert(!chemHtml.includes('\\ce'), '化学式 \\ce{} 应完整解析');
+    assert(chemHtml.includes('math-frac') && chemHtml.includes('math-arrow'));
+    assert(chemHtml.includes('Fe<sup>3+</sup>') || chemHtml.includes('Fe<sup>3+</sup>'));
+    assert(chemHtml.includes('H<sub>2</sub>O'));
+    assert(chemHtml.includes('<td><span class="math-inline">|ΔΔ G|</span></td>') || chemHtml.includes('|ΔΔ'));
+
+    // 4. Word 原生 Heading1-4 大纲样式 + 反向导入保留斜体/上下标 + 自定义输出目录
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'miaotie-polish-'));
+    try {
+      const docxBuilt = buildDocxBuffer(
+        { text: '# 反应机理总览\n\n## 一、手性控制\n主体采用 *(R)*-构型与 H~2~O 配体，**核心结论**显著。' },
+        { theme: 'academic', pdfOrientation: 'landscape' }
+      );
+      const docXml = extractZipEntry(docxBuilt.buffer, 'word/document.xml');
+      const stylesXml = extractZipEntry(docxBuilt.buffer, 'word/styles.xml');
+      assert(docXml.includes('w:pStyle w:val="Heading2"'), 'Word 标题应挂载原生 Heading2 样式');
+      assert(stylesXml.includes('w:styleId="Heading1"') && stylesXml.includes('w:outlineLvl'), 'styles.xml 应包含大纲级别');
+
+      const mdRestored = extractDocxToMarkdown(docxBuilt.buffer);
+      assert(mdRestored.includes('*(R)*') || mdRestored.includes('*R*'), 'Word 反向导入应保留手性斜体');
+      assert(mdRestored.includes('H~2~O'), 'Word 反向导入应保留化学下标');
+      assert(mdRestored.includes('**核心结论**'), 'Word 反向导入应保留加粗');
+
+      const customDir = path.join(tmpDir, 'my-desktop-exports');
+      fs.mkdirSync(customDir, { recursive: true });
+      const store = new AppStore(path.join(tmpDir, 'appdata'));
+      assert.strictEqual(store.getSettings().cleanupDays, 0);
+      store.updateSettings({ customOutputDir: customDir });
+      assert.strictEqual(store.outputDir, customDir);
+      store.updateSettings({ customOutputDir: '' });
+      assert.strictEqual(store.outputDir, store.defaultOutputDir);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

@@ -13,6 +13,8 @@ const {
   getPasteKeyLabel
 } = require('./config');
 const { analyzeContent } = require('./parser/analyzer');
+const { buildConfiguredFilename } = require('./parser/filename');
+const { stripHtmlTags } = require('./parser/htmlSanitizer');
 const { buildPreviewHtml } = require('./export/htmlBuilder');
 const { readLocalDocumentFile, readLocalImageFile } = require('./export/fileExporter');
 const {
@@ -38,7 +40,32 @@ function isAllowedOutputFile(filePath, outputDir) {
   }
 }
 
-function registerConversionHandlers(ipcMain, store, converter, getMainWindow) {
+function isAuthorizedHistoryFile(filePath, store) {
+  if (isAllowedOutputFile(filePath, store.outputDir)) return true;
+  if (store.defaultOutputDir && store.defaultOutputDir !== store.outputDir && isAllowedOutputFile(filePath, store.defaultOutputDir)) {
+    return true;
+  }
+  if (typeof filePath !== 'string' || !filePath) return false;
+  const matched = Array.isArray(store.history) && store.history.some((item) => item && item.filePath === filePath);
+  if (!matched) return false;
+  try {
+    const stat = fs.lstatSync(filePath);
+    return stat.isFile() && !stat.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+const SAVE_AS_FILTER_MAP = {
+  pdf: { name: 'PDF 文档', extensions: ['pdf'] },
+  docx: { name: 'Word 文档', extensions: ['docx'] },
+  png: { name: '高清长图 PNG', extensions: ['png'] },
+  html: { name: '离线网页 HTML', extensions: ['html'] },
+  md: { name: 'Markdown 文稿', extensions: ['md'] },
+  txt: { name: 'TXT 纯文本', extensions: ['txt'] }
+};
+
+function registerConversionHandlers(ipcMain, dialog, store, converter, getMainWindow) {
   ipcMain.handle('render-preview', (_, payload = {}) => {
     const settings = store.getSettings();
     const analysis = analyzeContent(payload, settings);
@@ -74,6 +101,50 @@ function registerConversionHandlers(ipcMain, store, converter, getMainWindow) {
         openAfter: Boolean(payload.openAfter),
         source: 'playground'
       }
+    );
+  });
+
+  ipcMain.handle('save-as-custom-text', async (_, payload = {}) => {
+    const win = typeof getMainWindow === 'function' ? getMainWindow() : undefined;
+    const settings = store.getSettings();
+    const ext = settings.format || 'pdf';
+    const docOverrides = payload.docOverrides && typeof payload.docOverrides === 'object' ? payload.docOverrides : {};
+    const textHint = String(docOverrides.customTitle || payload.customFileName || '').trim()
+      || (payload.editedHtml ? stripHtmlTags(payload.editedHtml).trim() : '')
+      || String(payload.text || '').trim()
+      || stripHtmlTags(payload.html || '').trim();
+    const { fileName } = buildConfiguredFilename(
+      textHint,
+      ext,
+      { ...settings, customFileName: payload.customFileName || '' },
+      new Date()
+    );
+    const { app } = require('electron');
+    const initialDir = settings.customOutputDir ? store.outputDir : app.getPath('desktop');
+    const filter = SAVE_AS_FILTER_MAP[ext] || SAVE_AS_FILTER_MAP.pdf;
+
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: '另存为转档文件',
+      defaultPath: path.join(initialDir, fileName),
+      filters: [filter]
+    });
+    if (canceled || !filePath) {
+      return { canceled: true, ok: false };
+    }
+
+    const expectedExt = `.${ext}`;
+    const finalPath = path.extname(filePath).toLowerCase() === expectedExt ? filePath : `${filePath}${expectedExt}`;
+    return converter.convertPayloadToPath(
+      {
+        text: payload.text || '',
+        html: payload.html || '',
+        editedHtml: payload.editedHtml || '',
+        images: Array.isArray(payload.images) ? payload.images : [],
+        customFileName: payload.customFileName || '',
+        docOverrides
+      },
+      finalPath,
+      { openAfter: Boolean(payload.openAfter) }
     );
   });
 
@@ -209,10 +280,10 @@ function registerDialogHandlers(ipcMain, dialog, getMainWindow) {
   });
 }
 
-function registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange, onBeforeClipboardWrite) {
+function registerFileHandlers(ipcMain, dialog, shell, store, getAppState, getMainWindow, onStateChange, onBeforeClipboardWrite) {
   ipcMain.handle('copy-history-file', async (_, filePath) => {
-    if (!isAllowedOutputFile(filePath, store.outputDir)) {
-      return { ok: false, message: '该文件不在输出目录内，或已被清理移动。' };
+    if (!isAuthorizedHistoryFile(filePath, store)) {
+      return { ok: false, message: '该文件不在受管目录内，或已被移动删除。' };
     }
     if (typeof onBeforeClipboardWrite === 'function') onBeforeClipboardWrite();
     const res = await copyFileToClipboard(filePath);
@@ -226,13 +297,13 @@ function registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange,
   });
 
   ipcMain.handle('open-file', async (_, filePath) => {
-    if (!isAllowedOutputFile(filePath, store.outputDir)) return false;
+    if (!isAuthorizedHistoryFile(filePath, store)) return false;
     await shell.openPath(filePath);
     return true;
   });
 
   ipcMain.handle('reveal-file', (_, filePath) => {
-    if (!isAllowedOutputFile(filePath, store.outputDir)) return false;
+    if (!isAuthorizedHistoryFile(filePath, store)) return false;
     shell.showItemInFolder(filePath);
     return true;
   });
@@ -240,6 +311,21 @@ function registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange,
   ipcMain.handle('open-output-folder', async () => {
     await shell.openPath(store.outputDir);
     return true;
+  });
+
+  ipcMain.handle('select-output-folder', async () => {
+    const win = typeof getMainWindow === 'function' ? getMainWindow() : undefined;
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: '选择默认导出保存文件夹',
+      defaultPath: store.outputDir,
+      properties: ['openDirectory', 'createDirectory']
+    });
+    if (canceled || !filePaths || filePaths.length === 0) {
+      return { canceled: true, ok: false };
+    }
+    store.updateSettings({ customOutputDir: filePaths[0] });
+    await onStateChange();
+    return { canceled: false, ok: true, outputDir: store.outputDir, state: await getAppState() };
   });
 
   ipcMain.handle('delete-history-item', async (_, { id, removeFile = false } = {}) => {
@@ -341,9 +427,9 @@ function registerIpcHandlers({
     return getAppState();
   });
 
-  registerConversionHandlers(ipcMain, store, converter, getMainWindow);
+  registerConversionHandlers(ipcMain, dialog, store, converter, getMainWindow);
   registerDialogHandlers(ipcMain, dialog, getMainWindow);
-  registerFileHandlers(ipcMain, shell, store, getAppState, onStateChange, onBeforeClipboardWrite);
+  registerFileHandlers(ipcMain, dialog, shell, store, getAppState, getMainWindow, onStateChange, onBeforeClipboardWrite);
   registerTemplateHandlers(ipcMain, store, getAppState, onSettingsChanged, onStateChange);
   registerAccessibilityHandlers(ipcMain, systemPreferences, onStateChange);
 }

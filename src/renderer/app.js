@@ -11,6 +11,8 @@ const views = window.DesktopViews;
 let toastTimer = null;
 let previewTimer = null;
 let draftTimer = null;
+let undoBannerTimer = null;
+let lastUndoSnapshot = null;
 let previewSeq = 0;
 let dragDepth = 0;
 
@@ -90,13 +92,14 @@ const ELEMENT_IDS = [
   'richStatusBar', 'richStatusText', 'btnClearRich', 'pastedImagesBar',
   'splitCanvas', 'editorColumn', 'splitResizer', 'previewColumn',
   'playgroundInput', 'inpCustomFileName', 'charCounter', 'draftSavedHint',
+  'undoBanner', 'undoBannerText', 'btnRestoreUndo', 'btnDismissUndo',
   'overwriteBanner', 'overwriteTargetName', 'btnOverwriteTarget', 'btnCancelOverwrite',
   'docMetaPopoverWrap', 'btnQuickToggleMeta', 'btnDocMetaPopover', 'docMetaPopover', 'btnResetDocMeta',
   'inpDocCustomTitle', 'inpDocSubtitle', 'inpDocCustomHeader', 'inpDocCustomWatermark',
   'chkDocShowMeta', 'chkDocShowFooter',
   'btnToggleVisualEdit', 'visualEditBar', 'visualEditStateBadge', 'btnResetVisualEdits',
   'quickFormatSegment', 'quickStyleSegment',
-  'btnPreviewConvert', 'btnCopyConvert', 'detectedModeBadge', 'previewTitleHint',
+  'btnPreviewConvert', 'btnSaveAsConvert', 'btnCopyConvert', 'detectedModeBadge', 'previewTitleHint',
   'previewZoomSegment', 'paperViewport', 'paperSheet',
   'metricMedia', 'metricPages', 'metricReadTime', 'metricRedact', 'livePreviewFrame',
   'templateGrid', 'inpTemplateName', 'inpTemplateDesc', 'btnSaveTemplate',
@@ -117,7 +120,7 @@ const ELEMENT_IDS = [
   'historyList', 'historyCount',
   'shortcutOptions', 'selGuardMinChars', 'chkClipboardGuard', 'chkAutoPaste',
   'chkNotification', 'selCleanupDays', 'chkOpenAtLogin',
-  'outputDirText', 'btnOpenOutputDir', 'btnResetSettings',
+  'outputDirText', 'btnSelectOutputDir', 'btnResetOutputDir', 'btnOpenOutputDir', 'btnResetSettings',
   'btnRefreshDiagnostics', 'aboutIdentityList', 'aboutEnvList', 'diagChecksList',
   'aboutCapabilities', 'dropOverlay', 'toast'
 ];
@@ -243,6 +246,47 @@ function syncVisualEditUi() {
   }
 }
 
+function hideUndoBanner() {
+  clearTimeout(undoBannerTimer);
+  if (els.undoBanner) els.undoBanner.classList.add('hidden');
+}
+
+function saveUndoSnapshot(reasonLabel) {
+  const text = els.playgroundInput ? els.playgroundInput.value : '';
+  const customFileName = els.inpCustomFileName ? els.inpCustomFileName.value : '';
+  if (!text && !capturedHtml && !editedDocumentHtml && capturedImages.length === 0) return;
+
+  lastUndoSnapshot = {
+    text,
+    html: capturedHtml,
+    editedHtml: editedDocumentHtml,
+    images: capturedImages.map((img) => ({ ...img })),
+    customFileName,
+    docOverrides: { ...docOverrides },
+    overwriteTarget: editingHistoryTarget ? { ...editingHistoryTarget } : null
+  };
+
+  if (els.undoBanner && els.undoBannerText) {
+    els.undoBannerText.textContent = reasonLabel || '已自动留存最近快照，可随时恢复';
+    els.undoBanner.classList.remove('hidden');
+    clearTimeout(undoBannerTimer);
+    undoBannerTimer = setTimeout(() => hideUndoBanner(), 12000);
+  }
+}
+
+function restoreUndoSnapshot() {
+  if (!lastUndoSnapshot) return;
+  const snap = lastUndoSnapshot;
+  lastUndoSnapshot = null;
+  hideUndoBanner();
+  resetPlayground(snap.text, snap.html, snap.images, snap.customFileName, {
+    editedHtml: snap.editedHtml,
+    docOverrides: snap.docOverrides,
+    overwriteTarget: snap.overwriteTarget
+  });
+  showToast('success', '已一键恢复上一次内容');
+}
+
 function syncOverwriteBannerUi() {
   if (!els.overwriteBanner) return;
   if (!editingHistoryTarget || !editingHistoryTarget.filePath) {
@@ -317,6 +361,10 @@ function execVisualFormatCommand(cmd) {
   if (!doc) return;
   if (cmd === 'highlight') {
     doc.execCommand('hiliteColor', false, '#fef08a');
+  } else if (cmd === 'h2' || cmd === 'h3' || cmd === 'p' || cmd === 'blockquote') {
+    doc.execCommand('formatBlock', false, `<${cmd}>`);
+  } else if (cmd === 'hr') {
+    doc.execCommand('insertHorizontalRule', false, null);
   } else {
     doc.execCommand(cmd, false, null);
   }
@@ -454,7 +502,7 @@ function applyPreviewZoom(mode) {
   syncSegment(els.previewZoomSegment, previewZoom, '.zoom-opt');
   if (!els.paperViewport) return;
   const isA4 = latestState?.settings?.pdfStyle === 'a4';
-  const naturalWidth = isA4 ? 760 : 500;
+  const naturalWidth = isA4 ? 820 : 520;
   els.paperViewport.style.setProperty('--paper-natural-w', `${naturalWidth}px`);
   els.paperViewport.classList.toggle('zoom-100', previewZoom === '100');
   els.paperViewport.classList.toggle('zoom-125', previewZoom === '125');
@@ -624,6 +672,9 @@ function renderState(state) {
   els.selGuardMinChars.value = String(settings.clipboardGuardMinChars || 400);
   els.selCleanupDays.value = String(settings.cleanupDays);
   els.outputDirText.textContent = state.outputDir;
+  if (els.btnResetOutputDir) {
+    els.btnResetOutputDir.classList.toggle('hidden', !state.isCustomOutputDir);
+  }
 
   if (document.activeElement !== els.inpHeaderText) els.inpHeaderText.value = settings.headerText || '';
   if (document.activeElement !== els.inpWatermarkText) els.inpWatermarkText.value = settings.watermarkText || '';
@@ -986,7 +1037,24 @@ let cmdActiveIndex = 0;
 
 function buildCommandCatalog() {
   const items = [
-    { group: '快捷操作', title: '立即转档剪贴板内容', sub: latestState?.shortcutLabel || '⌘⇧V', run: () => els.btnConvertClipboard.click() },
+    { group: '快捷操作', title: '立即转档系统剪贴板内容', sub: latestState?.shortcutLabel || '⌘⇧V', run: () => els.btnConvertClipboard.click() },
+    {
+      group: '快捷操作',
+      title: '另存为当前编辑文档（自选桌面或文件夹）',
+      sub: '另存为',
+      run: () => {
+        switchTab('workspace');
+        if (els.btnSaveAsConvert) els.btnSaveAsConvert.click();
+      }
+    },
+    {
+      group: '快捷操作',
+      title: '更改默认导出保存文件夹',
+      sub: '目录设置',
+      run: () => {
+        if (els.btnSelectOutputDir) els.btnSelectOutputDir.click();
+      }
+    },
     {
       group: '快捷操作',
       title: latestState?.settings?.redactEnabled ? '关闭隐私敏感信息脱敏' : '开启隐私敏感信息脱敏',
@@ -1351,12 +1419,20 @@ function bindDocumentCustomization() {
 
   if (els.btnResetVisualEdits) {
     els.btnResetVisualEdits.addEventListener('click', () => {
+      saveUndoSnapshot('已还原为左侧原文（可一键恢复刚才的精修）');
       editedDocumentHtml = '';
       syncVisualEditUi();
       schedulePreview(true);
       scheduleDraftSave();
       showToast('success', '已还原为左侧原文排版');
     });
+  }
+
+  if (els.btnRestoreUndo) {
+    els.btnRestoreUndo.addEventListener('click', restoreUndoSnapshot);
+  }
+  if (els.btnDismissUndo) {
+    els.btnDismissUndo.addEventListener('click', hideUndoBanner);
   }
 
   // 单篇文档信息毛玻璃浮层
@@ -1520,6 +1596,11 @@ function bindEvents() {
 
   els.playgroundInput.addEventListener('paste', handlePlaygroundPaste);
   els.playgroundInput.addEventListener('input', () => {
+    const hadEdited = Boolean(editedDocumentHtml);
+    const hadRich = Boolean(capturedHtml && !justPastedRich);
+    if (hadEdited || hadRich) {
+      saveUndoSnapshot(hadEdited ? '左侧已修改，已留存刚才的右侧精修快照' : '左侧已修改，已留存原富文本表格快照');
+    }
     if (justPastedRich) {
       justPastedRich = false;
     } else if (capturedHtml) {
@@ -1536,6 +1617,7 @@ function bindEvents() {
   });
 
   els.btnClearRich.addEventListener('click', () => {
+    if (capturedHtml) saveUndoSnapshot('已转为纯文本，可一键恢复原富文本表格');
     capturedHtml = '';
     justPastedRich = false;
     refreshAttachments();
@@ -1550,7 +1632,10 @@ function bindEvents() {
     e.target.value = '';
   });
 
-  els.btnClearInput.addEventListener('click', () => resetPlayground(''));
+  els.btnClearInput.addEventListener('click', () => {
+    saveUndoSnapshot('已清空工作台，误操作可一键恢复');
+    resetPlayground('');
+  });
 
   els.btnImportFile.addEventListener('click', async () => {
     const res = await bridge.importLocalFile();
@@ -1601,6 +1686,22 @@ function bindEvents() {
   };
   els.btnPreviewConvert.addEventListener('click', () => exportPlayground(els.btnPreviewConvert, true, false));
   els.btnCopyConvert.addEventListener('click', () => exportPlayground(els.btnCopyConvert, false, false));
+  if (els.btnSaveAsConvert) {
+    els.btnSaveAsConvert.addEventListener('click', () => {
+      withButtonLock(els.btnSaveAsConvert, async () => {
+        const res = await bridge.saveAsCustomText({
+          text: els.playgroundInput.value,
+          html: capturedHtml,
+          editedHtml: editedDocumentHtml,
+          images: capturedImages,
+          customFileName: els.inpCustomFileName ? els.inpCustomFileName.value.trim() : '',
+          docOverrides: getNormalizedDocOverrides(),
+          openAfter: false
+        });
+        return res && !res.canceled ? res : null;
+      });
+    });
+  }
   if (els.btnOverwriteTarget) {
     els.btnOverwriteTarget.addEventListener('click', () => exportPlayground(els.btnOverwriteTarget, false, true));
   }
@@ -1637,6 +1738,22 @@ function bindEvents() {
     });
   });
 
+  if (els.btnSelectOutputDir) {
+    els.btnSelectOutputDir.addEventListener('click', async () => {
+      const res = await bridge.selectOutputFolder();
+      if (!res || res.canceled) return;
+      if (res.ok && res.state) {
+        renderState(res.state);
+        showToast('success', `已将默认保存文件夹切换至：${res.outputDir}`);
+      }
+    });
+  }
+  if (els.btnResetOutputDir) {
+    els.btnResetOutputDir.addEventListener('click', async () => {
+      await saveSetting({ customOutputDir: '' }, true);
+      showToast('success', '已恢复为默认受管保存目录');
+    });
+  }
   els.btnOpenOutputDir.addEventListener('click', () => bridge.openOutputFolder());
   els.btnOpenDirFromHistory.addEventListener('click', () => bridge.openOutputFolder());
   els.btnClearHistory.addEventListener('click', async () => {

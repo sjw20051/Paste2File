@@ -25,6 +25,8 @@ const LATEX_SYMBOLS = [
   ['\\Leftarrow', '⇐'],
   ['\\rightarrow', '→'],
   ['\\leftarrow', '←'],
+  ['\\uparrow', '↑'],
+  ['\\downarrow', '↓'],
   ['\\to', '→'],
   ['\\Delta', 'Δ'],
   ['\\Sigma', 'Σ'],
@@ -38,6 +40,7 @@ const LATEX_SYMBOLS = [
   ['\\beta', 'β'],
   ['\\gamma', 'γ'],
   ['\\delta', 'δ'],
+  ['\\varepsilon', 'ε'],
   ['\\epsilon', 'ε'],
   ['\\theta', 'θ'],
   ['\\lambda', 'λ'],
@@ -49,53 +52,203 @@ const LATEX_SYMBOLS = [
   ['\\phi', 'φ'],
   ['\\omega', 'ω'],
   ['\\pm', '±'],
+  ['\\mp', '∓'],
   ['\\times', '×'],
   ['\\cdot', '·'],
   ['\\div', '÷'],
   ['\\leq', '≤'],
   ['\\geq', '≥'],
+  ['\\le', '≤'],
+  ['\\ge', '≥'],
   ['\\neq', '≠'],
   ['\\approx', '≈'],
   ['\\equiv', '≡'],
+  ['\\propto', '∝'],
+  ['\\sim', '∼'],
   ['\\infty', '∞'],
   ['\\partial', '∂'],
   ['\\nabla', '∇'],
   ['\\sum', '∑'],
   ['\\prod', '∏'],
   ['\\int', '∫'],
+  ['\\hbar', 'ℏ'],
+  ['\\angstrom', 'Å'],
+  ['\\AA', 'Å'],
+  ['\\cdots', '⋯'],
+  ['\\ldots', '…'],
   ['\\degree', '°'],
   ['\\circ', '°'],
   ['\\dagger', '†'],
   ['\\ddagger', '‡']
 ];
 
-/**
- * 纯离线 LaTeX 风格数学/化学公式转安全 HTML（无外部 CDN 与字体依赖）
- */
-function renderOfflineFormula(rawExpr) {
-  let out = escapeHtml(String(rawExpr || '').trim());
+const LATEX_OPERATORS = ['ln', 'log', 'exp', 'sin', 'cos', 'tan', 'lim', 'max', 'min', 'det', 'arg', 'inf', 'sup', 'pH', 'pKa'];
 
-  // 常见分数 \frac{分子}{分母} 与根号 \sqrt{表达式}
-  for (let pass = 0; pass < 3; pass += 1) {
-    out = out.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, (_, num, den) => {
-      return `<span class="math-frac"><span class="math-num">${num}</span><span class="math-den">${den}</span></span>`;
-    });
-    out = out.replace(/\\sqrt\{([^{}]+)\}/g, (_, inner) => {
-      return `<span class="math-sqrt">√<span class="math-radicand">${inner}</span></span>`;
-    });
+/**
+ * 读取从 startIdx 开始的配平花括号参数 { ... }（支持任意层嵌套花括号）
+ */
+function readBracedArg(str, startIdx) {
+  let idx = startIdx;
+  while (idx < str.length && str[idx] === ' ') idx += 1;
+  if (str[idx] !== '{') return null;
+  let depth = 0;
+  for (let i = idx; i < str.length; i += 1) {
+    if (str[i] === '{') depth += 1;
+    else if (str[i] === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return { content: str.slice(idx + 1, i), end: i + 1 };
+      }
+    }
   }
+  return null;
+}
+
+function replaceLatexCommand1(str, cmdName, replacer) {
+  const token = `\\${cmdName}`;
+  let out = str;
+  let searchFrom = 0;
+  while (searchFrom < out.length) {
+    const pos = out.indexOf(token, searchFrom);
+    if (pos === -1) break;
+    const nextChar = out[pos + token.length];
+    if (nextChar && /[A-Za-z]/.test(nextChar)) {
+      searchFrom = pos + token.length;
+      continue;
+    }
+    const arg = readBracedArg(out, pos + token.length);
+    if (!arg) {
+      searchFrom = pos + token.length;
+      continue;
+    }
+    const replacement = replacer(arg.content);
+    out = out.slice(0, pos) + replacement + out.slice(arg.end);
+    searchFrom = pos + replacement.length;
+  }
+  return out;
+}
+
+function replaceLatexCommand2(str, cmdName, replacer) {
+  const token = `\\${cmdName}`;
+  let out = str;
+  let searchFrom = 0;
+  while (searchFrom < out.length) {
+    const pos = out.indexOf(token, searchFrom);
+    if (pos === -1) break;
+    const nextChar = out[pos + token.length];
+    if (nextChar && /[A-Za-z]/.test(nextChar)) {
+      searchFrom = pos + token.length;
+      continue;
+    }
+    const arg1 = readBracedArg(out, pos + token.length);
+    if (!arg1) {
+      searchFrom = pos + token.length;
+      continue;
+    }
+    const arg2 = readBracedArg(out, arg1.end);
+    if (!arg2) {
+      searchFrom = pos + token.length;
+      continue;
+    }
+    const replacement = replacer(arg1.content, arg2.content);
+    out = out.slice(0, pos) + replacement + out.slice(arg2.end);
+    searchFrom = pos + replacement.length;
+  }
+  return out;
+}
+
+/**
+ * 轻量化学式 \ce{...} 预处理（自动把元素下标、离子电荷与反应箭头转为标准上下标表达）
+ */
+function expandChemExpr(raw) {
+  let out = String(raw || '').trim();
+  out = out
+    .replace(/&lt;=&gt;|&lt;-&gt;|<=>|<->/g, ' ⇌ ')
+    .replace(/-&gt;|->/g, ' → ')
+    .replace(/&lt;-|<-/g, ' ← ');
+  // 离子电荷：如 Fe^3+、SO4^2-、OH-、H+
+  out = out.replace(/\^(\d*[+-])/g, '^{$1}');
+  out = out.replace(/([A-Za-z)\]}])(\d+)/g, '$1_{$2}');
+  out = out.replace(/([A-Za-z0-9)\]}])([+-])(?=\s|$|[),;])/g, '$1^{$2}');
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
+ * 规范化通用 LaTeX 数学/化学表达式（剥离 \left/\right、转换运算符与符号）
+ */
+function normalizeCommonLatex(rawExpr, { htmlMode = false } = {}) {
+  let out = String(rawExpr || '').trim();
+  // 剥离 \left / \right 与常见间距转义
+  out = out.replace(/\\(?:left|right)(?![A-Za-z])\s*/g, '');
+  out = out.replace(/\\(?:quad|qquad)(?![A-Za-z])/g, '  ');
+  out = out.replace(/\\[,;: ]/g, ' ').replace(/\\!/g, '').replace(/\\%/g, '%');
+  out = out.replace(/\\(?:big|Big|bigg|Bigg)[lr]?(?![A-Za-z])/g, '');
+
+  // 先展开化学式 \ce{...} 与条件反应箭头 \xrightarrow{...}
+  out = replaceLatexCommand1(out, 'ce', (inner) => expandChemExpr(inner));
+  out = replaceLatexCommand1(out, 'xrightarrow', (cond) => {
+    const cleanCond = cond.trim();
+    if (!cleanCond) return ' → ';
+    return htmlMode
+      ? ` <span class="math-arrow"><span class="math-arrow-cond">${renderOfflineFormulaInner(cleanCond)}</span><span class="math-arrow-shaft">→</span></span> `
+      : ` —[${normalizeCommonLatex(cleanCond, { htmlMode: false })}]→ `;
+  });
+
+  // 标准函数运算符（\ln, \log, \exp, \sin, \cos 等）
+  const opRe = new RegExp(`\\\\(${LATEX_OPERATORS.join('|')})(?![A-Za-z])`, 'g');
+  out = out.replace(opRe, (_, op) => (htmlMode ? `<span class="math-text">${op}</span>` : op));
 
   for (const [cmd, sym] of LATEX_SYMBOLS) {
     const re = new RegExp(`${cmd.replace('\\', '\\\\')}(?![A-Za-z])`, 'g');
     out = out.replace(re, sym);
   }
+  return out;
+}
 
-  out = out.replace(/\^\{([^{}]+)\}/g, '<sup>$1</sup>');
-  out = out.replace(/_\{([^{}]+)\}/g, '<sub>$1</sub>');
+/**
+ * 纯离线 LaTeX 风格数学/化学公式转安全 HTML（支持嵌套花括号分数、\ce{} 化学式与条件箭头）
+ */
+function renderOfflineFormula(rawExpr) {
+  let out = escapeHtml(String(rawExpr || '').trim());
+  out = normalizeCommonLatex(out, { htmlMode: true });
+
+  // 递归展开嵌套 \frac{分子}{分母}、\sqrt{被开方数} 与正体文字指令
+  out = replaceLatexCommand2(out, 'frac', (num, den) => {
+    return `<span class="math-frac"><span class="math-num">${renderOfflineFormulaInner(num)}</span><span class="math-den">${renderOfflineFormulaInner(den)}</span></span>`;
+  });
+  out = replaceLatexCommand1(out, 'sqrt', (inner) => {
+    return `<span class="math-sqrt">√<span class="math-radicand">${renderOfflineFormulaInner(inner)}</span></span>`;
+  });
+  out = replaceLatexCommand1(out, 'text', (inner) => `<span class="math-text">${inner}</span>`);
+  out = replaceLatexCommand1(out, 'mathrm', (inner) => `<span class="math-text">${inner}</span>`);
+  out = replaceLatexCommand1(out, 'mathbf', (inner) => `<strong>${renderOfflineFormulaInner(inner)}</strong>`);
+  out = replaceLatexCommand1(out, 'mathit', (inner) => `<em>${renderOfflineFormulaInner(inner)}</em>`);
+
+  return applyHtmlScripts(out);
+}
+
+function renderOfflineFormulaInner(alreadyEscaped) {
+  let out = normalizeCommonLatex(alreadyEscaped, { htmlMode: true });
+  out = replaceLatexCommand2(out, 'frac', (num, den) => {
+    return `<span class="math-frac"><span class="math-num">${renderOfflineFormulaInner(num)}</span><span class="math-den">${renderOfflineFormulaInner(den)}</span></span>`;
+  });
+  out = replaceLatexCommand1(out, 'sqrt', (inner) => {
+    return `<span class="math-sqrt">√<span class="math-radicand">${renderOfflineFormulaInner(inner)}</span></span>`;
+  });
+  out = replaceLatexCommand1(out, 'text', (inner) => `<span class="math-text">${inner}</span>`);
+  out = replaceLatexCommand1(out, 'mathrm', (inner) => `<span class="math-text">${inner}</span>`);
+  return applyHtmlScripts(out);
+}
+
+function applyHtmlScripts(str) {
+  let out = str;
+  // 配平花括号上下标（支持嵌套）
+  for (let pass = 0; pass < 3; pass += 1) {
+    out = out.replace(/\^\{([^{}]+)\}/g, '<sup>$1</sup>');
+    out = out.replace(/_\{([^{}]+)\}/g, '<sub>$1</sub>');
+  }
   out = out.replace(/\^([A-Za-z0-9+\-‡†*])/g, '<sup>$1</sup>');
   out = out.replace(/_([A-Za-z0-9+\-])/g, '<sub>$1</sub>');
-  out = out.replace(/\\text\{([^{}]+)\}/g, '<span class="math-text">$1</span>');
-  out = out.replace(/\\mathrm\{([^{}]+)\}/g, '<span class="math-text">$1</span>');
   return out;
 }
 
@@ -113,10 +266,13 @@ function renderInlineMarkdown(escapedText, footnoteCtx = null) {
   // 1. 优先保护行内代码
   let result = escapedText.replace(/`([^`]+)`/g, (_, code) => stash(`<code>${code}</code>`));
 
-  // 2. 行内公式 $...$（避开货币数字如 $100 或前后带空格的裸美元符）
+  // 2. 行内公式 $...$ 与 \(...\)（避开货币数字如 $100）
+  result = result.replace(/\\\(([^\n]+?)\\\)/g, (_, expr) => {
+    return stash(`<span class="math-inline">${renderOfflineFormulaInner(expr.trim())}</span>`);
+  });
   result = result.replace(/\$([^\s$][^$\n]*?[^\s$]|[^\s$0-9])\$/g, (full, expr) => {
     if (/^\d+(?:[.,]\d+)*$/.test(expr.trim())) return full;
-    return stash(`<span class="math-inline">${renderOfflineFormula(expr)}</span>`);
+    return stash(`<span class="math-inline">${renderOfflineFormulaInner(expr)}</span>`);
   });
 
   // 3. 脚注角标 [^id]
@@ -159,8 +315,38 @@ function formatInline(rawText, footnoteCtx = null) {
 function splitPipeRow(line) {
   let text = line.trim();
   if (text.startsWith('|')) text = text.slice(1);
-  if (text.endsWith('|')) text = text.slice(0, -1);
-  return text.split('|').map((cell) => cell.trim());
+  if (text.endsWith('|') && !text.endsWith('\\|')) text = text.slice(0, -1);
+
+  const cells = [];
+  let current = '';
+  let inCode = false;
+  let inMath = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '\\' && text[i + 1] === '|') {
+      current += '|';
+      i += 1;
+      continue;
+    }
+    if (ch === '`') {
+      inCode = !inCode;
+      current += ch;
+      continue;
+    }
+    if (ch === '$' && !inCode) {
+      inMath = !inMath;
+      current += ch;
+      continue;
+    }
+    if (ch === '|' && !inCode && !inMath) {
+      cells.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current.trim());
+  return cells;
 }
 
 function isPipeSeparator(line) {
@@ -189,7 +375,7 @@ function startsTsvTable(lines, idx) {
 }
 
 function startsMathBlock(trimmed) {
-  return trimmed.startsWith('$$');
+  return trimmed.startsWith('$$') || trimmed.startsWith('\\[');
 }
 
 function renderTableHtml(headers, rows, alignments = [], footnoteCtx = null) {
@@ -247,9 +433,13 @@ function readCodeFence(lines, start, lang) {
 
 function readMathBlock(lines, start) {
   const first = lines[start].trim();
-  // 单行 $$公式$$
-  if (first.length > 4 && first.endsWith('$$')) {
-    const expr = first.slice(2, -2).trim();
+  const isBracket = first.startsWith('\\[');
+  const openTok = isBracket ? '\\[' : '$$';
+  const closeTok = isBracket ? '\\]' : '$$';
+
+  // 单行 $$公式$$ 或 \[公式\]
+  if (first.length > openTok.length + closeTok.length && first.endsWith(closeTok)) {
+    const expr = first.slice(openTok.length, -closeTok.length).trim();
     return {
       html: `<div class="math-block">${renderOfflineFormula(expr)}</div>`,
       next: start + 1
@@ -257,17 +447,17 @@ function readMathBlock(lines, start) {
   }
 
   const exprLines = [];
-  const firstTail = first.slice(2).trim();
+  const firstTail = first.slice(openTok.length).trim();
   if (firstTail) exprLines.push(firstTail);
   let next = start + 1;
   while (next < lines.length) {
     const trimmed = lines[next].trim();
-    if (trimmed === '$$') {
+    if (trimmed === closeTok) {
       next += 1;
       break;
     }
-    if (trimmed.endsWith('$$')) {
-      const before = trimmed.slice(0, -2).trim();
+    if (trimmed.endsWith(closeTok)) {
+      const before = trimmed.slice(0, -closeTok.length).trim();
       if (before) exprLines.push(before);
       next += 1;
       break;
@@ -444,5 +634,9 @@ function renderMarkdownBlocks(rawText) {
 module.exports = {
   renderMarkdownBlocks,
   renderOfflineFormula,
-  renderInlineMarkdown
+  renderInlineMarkdown,
+  normalizeCommonLatex,
+  replaceLatexCommand1,
+  replaceLatexCommand2,
+  splitPipeRow
 };
