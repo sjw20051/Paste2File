@@ -1,10 +1,3 @@
-/**
- * 模块名称：安全预加载桥接脚本 (Preload Bridge)
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：在启用上下文隔离（contextIsolation）与沙箱的前提下，向渲染界面安全暴露最小化的
- *           IPC 调用接口、原生拖拽文件路径解析与事件订阅方法。
- */
-
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 function subscribe(channel, callback) {

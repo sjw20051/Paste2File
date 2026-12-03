@@ -360,7 +360,7 @@ async function run() {
     assert(reportHtml.includes('class="doc-toc"'));
     assert(reportHtml.includes('内容目录（共 2 节）'));
     assert(reportHtml.includes('秒贴测试页眉'));
-    assert(reportHtml.includes('商务公文'));
+    assert(reportHtml.includes('data-doc-theme="business"'));
     assert(reportHtml.includes('watermark-layer'));
 
     const singleHeading = injectDocumentToc('<h2>唯一标题</h2><p>正文</p>', true);
@@ -911,6 +911,27 @@ async function run() {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  await test('ZIP 工具支持正常读写并拦截超限解压（防 ZIP 炸弹）', () => {
+    const { buildZipBuffer, extractZipEntry } = require('../src/main/utils/zip');
+    const payload = 'A'.repeat(4096);
+    const zipBuf = buildZipBuffer([{ name: 'word/document.xml', data: payload }]);
+    assert.strictEqual(extractZipEntry(zipBuf, 'word/document.xml'), payload);
+
+    assert.throws(
+      () => extractZipEntry(zipBuf, 'word/document.xml', { maxOutputLength: 512 }),
+      /安全上限/
+    );
+
+    // 即使恶意篡改 Central Directory 里的未压缩大小字段为较小值，inflate 仍应触发硬上限拦截
+    const spoofed = Buffer.from(zipBuf);
+    const cdOffset = spoofed.readUInt32LE(spoofed.length - 6);
+    spoofed.writeUInt32LE(100, cdOffset + 24);
+    assert.throws(
+      () => extractZipEntry(spoofed, 'word/document.xml', { maxOutputLength: 512 }),
+      /安全上限/
+    );
   });
 
   await test('Windows 剪贴板与粘贴桥接脚本完整存在', () => {

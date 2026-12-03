@@ -1,11 +1,3 @@
-/**
- * 模块名称：六大格式文件导出、高清长图 PNG、精细 PDF 控制与批量合订本调度引擎
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：负责将多模态内容（含隐私脱敏预处理）导出为 PDF、原生 Word (.docx)、
- *           高清长图 PNG (.png)、独立离线 HTML、标准 Markdown (.md) 或防乱码 TXT 文件，
- *           并支持多文件逐个批量转档与“合并为单份带总目录合订本”两种调度模式。
- */
-
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -235,9 +227,7 @@ async function renderHtmlToPng(html, filePath, options = {}) {
       await waitFrame();
       const shot = await offscreenWin.webContents.capturePage();
       const targetName = `${parsed.name}_P${idx + 1}${parsed.ext}`;
-      const partPath = idx === 0
-        ? allocateUniquePath(parsed.dir, targetName)
-        : allocateUniquePath(parsed.dir, targetName);
+      const partPath = allocateUniquePath(parsed.dir, targetName);
       await fs.promises.writeFile(partPath, shot.toPNG());
       createdFiles.push(partPath);
     }

@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' data: blob:;" />
   <title>秒贴长文智能转档软件 V1.0</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app-frame">
-    <!-- ==================== 顶部通栏极简命令条 ==================== -->
+    <!-- 顶部栏 -->
     <header class="top-chrome">
       <div class="chrome-left">
         <div class="traffic-spacer" aria-hidden="true"></div>
@@ -74,7 +75,7 @@
       </div>
     </header>
 
-    <!-- ==================== 主体：左侧毛玻璃伸缩图标轨 + 右侧圆角白画布 ==================== -->
+    <!-- 主体区域：左侧导航轨 + 右侧内容区 -->
     <div class="shell-body">
       <!-- 固定宽度占位槽（悬停悬浮展开时不挤压右侧画布，钉住时平滑扩宽） -->
       <div class="rail-slot" id="railSlot">
@@ -223,7 +224,7 @@
           </div>
         </div>
 
-        <!-- ==================== 视图 1：通栏双屏文档工作台 ==================== -->
+        <!-- 视图 1：工作台 -->
         <section id="tab-workspace" class="view-panel view-workspace active">
           <div class="split-canvas" id="splitCanvas">
             <!-- 左半屏：极简编辑画布 -->
@@ -446,7 +447,7 @@
           </footer>
         </section>
 
-        <!-- ==================== 视图 2：排版与隐私脱敏 ==================== -->
+        <!-- 视图 2：排版与脱敏 -->
         <section id="tab-templates" class="view-panel view-scroll surface-board">
           <div class="board-container">
             <div class="cu-panel">
@@ -616,7 +617,7 @@
           </div>
         </section>
 
-        <!-- ==================== 视图 3：批量与合订本 ==================== -->
+        <!-- 视图 3：批量与合订本 -->
         <section id="tab-batch" class="view-panel view-scroll surface-board">
           <div class="board-container">
             <div class="cu-panel">
@@ -665,7 +666,7 @@
           </div>
         </section>
 
-        <!-- ==================== 视图 4：历史记录与统计 ==================== -->
+        <!-- 视图 4：历史记录 -->
         <section id="tab-history" class="view-panel view-scroll surface-board">
           <div class="board-container">
             <div class="cu-panel summary-panel">
@@ -701,7 +702,7 @@
           </div>
         </section>
 
-        <!-- ==================== 视图 5：系统设置与关于 ==================== -->
+        <!-- 视图 5：系统设置与关于 -->
         <section id="tab-system" class="view-panel view-scroll surface-board">
           <div class="board-container">
             <div class="cu-panel">
@@ -831,6 +832,9 @@
 
   <script src="sample.js"></script>
   <script src="views.js"></script>
+  <script src="visualEditor.js"></script>
+  <script src="commandPalette.js"></script>
+  <script src="batchHistory.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,10 +1,3 @@
-/**
- * 模块名称：桌面应用程序主进程入口与生命周期管理模块
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：负责单实例互斥锁定、macOS 原生毛玻璃侧栏主窗口创建、深浅色外观同步、
- *           全局快捷键注册、剪贴板长文守卫调度、系统托盘初始化与开机自启管理。
- */
-
 const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow, globalShortcut, nativeTheme } = require('electron');

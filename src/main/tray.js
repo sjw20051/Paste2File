@@ -1,10 +1,3 @@
-/**
- * 模块名称：系统托盘 / 顶部状态栏菜单控制模块
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：在系统菜单栏/托盘区提供后台常驻入口，支持一键转档、五大输出格式切换、
- *           排版主题切换、隐私脱敏与剪贴板守卫开关、最近记录重复制与主窗口呼出。
- */
-
 const fs = require('fs');
 const path = require('path');
 const { Tray, Menu, nativeImage, shell } = require('electron');

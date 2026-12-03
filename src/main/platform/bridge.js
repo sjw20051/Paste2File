@@ -1,10 +1,3 @@
-/**
- * 模块名称：跨平台原生剪贴板文件写入与自动粘贴桥接器
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：统一封装 macOS 原生 Swift 助手/JXA 回退与 Windows PowerShell STA 脚本调用，
- *           实现系统级文件对象写入剪贴板、辅助功能授权检测及模拟粘贴指令发送。
- */
-
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');

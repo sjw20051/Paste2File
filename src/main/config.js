@@ -1,19 +1,9 @@
-/**
- * 模块名称：系统全局配置与排版预设定义模块
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：集中定义软件身份标识、六大导出格式、苹果原生外观主题、精细 PDF 页面规格、
- *           隐私脱敏默认策略、剪贴板长文守卫参数、视觉主题色板与内置场景预设模板。
- */
-
 const APP_NAME = '秒贴长文智能转档软件';
 const APP_SHORT_NAME = '秒贴';
 const APP_VERSION = 'V1.0';
 const APP_DISPLAY_TITLE = `${APP_NAME} ${APP_VERSION}`;
 const APP_DEVELOPER_MODE = '个人独立开发';
 
-/**
- * 默认隐私脱敏规则集合
- */
 const DEFAULT_REDACT_RULES = Object.freeze({
   phone: true,
   idCard: true,
@@ -23,9 +13,6 @@ const DEFAULT_REDACT_RULES = Object.freeze({
   secretKey: true
 });
 
-/**
- * 默认用户配置项
- */
 const DEFAULT_SETTINGS = Object.freeze({
   appearance: 'system',
   format: 'pdf',
@@ -57,9 +44,6 @@ const DEFAULT_SETTINGS = Object.freeze({
   showNotification: true
 });
 
-/**
- * 支持的六大输出文件格式定义
- */
 const FORMAT_OPTIONS = Object.freeze([
   { value: 'pdf', label: 'PDF 文档', desc: '矢量排版，保留表格、图片、公式、目录与分页版式，跨设备阅读一致' },
   { value: 'docx', label: 'Word (.docx)', desc: '纯原生生成标准 Word 文档，支持 Word / WPS / Pages 二次编辑' },
@@ -69,18 +53,12 @@ const FORMAT_OPTIONS = Object.freeze([
   { value: 'txt', label: 'TXT 纯文本', desc: '体积最轻、UTF-8 BOM 防乱码，便于直接复制与长期归档' }
 ]);
 
-/**
- * 界面外观模式选项
- */
 const APPEARANCE_OPTIONS = Object.freeze([
   { value: 'system', label: '跟随系统' },
   { value: 'light', label: '浅色模式' },
   { value: 'dark', label: '深色模式' }
 ]);
 
-/**
- * PDF/HTML/PNG/DOCX 排版视觉主题预设（8 套去模板化实体出版级主题）
- */
 const THEME_PRESETS = Object.freeze([
   {
     id: 'fresh',
@@ -236,27 +214,19 @@ const THEME_PRESETS = Object.freeze([
   }
 ]);
 
-/**
- * 字号缩放档位配置
- */
 const FONT_SCALE_OPTIONS = Object.freeze([
   { value: 'small', label: '紧凑字号', factor: 0.9 },
   { value: 'normal', label: '标准字号', factor: 1.0 },
   { value: 'large', label: '大号易读', factor: 1.14 }
 ]);
 
-/**
- * 正文行距档位配置
- */
 const LINE_HEIGHT_OPTIONS = Object.freeze([
   { value: 'compact', label: '紧凑 (1.55)', mobile: '1.58', a4: '1.52' },
   { value: 'normal', label: '标准 (1.75)', mobile: '1.76', a4: '1.70' },
   { value: 'relaxed', label: '宽松 (1.95)', mobile: '1.96', a4: '1.90' }
 ]);
 
-/**
- * PDF 页边距档位（英寸）
- */
+// 单位：英寸（对应 Electron printToPDF margins）
 const PDF_MARGIN_PRESETS = Object.freeze({
   narrow: {
     mobile: { top: 0.24, bottom: 0.36, left: 0.22, right: 0.22 },
@@ -272,18 +242,12 @@ const PDF_MARGIN_PRESETS = Object.freeze({
   }
 });
 
-/**
- * 智能文件命名规则选项
- */
 const FILENAME_PATTERNS = Object.freeze([
   { value: 'title_time', label: '智能标题 + 月日时间', example: '研发例会纪要_1130_0945.pdf' },
   { value: 'date_title', label: '完整日期 + 智能标题', example: '20261130_研发例会纪要.pdf' },
   { value: 'prefix_title', label: '自定义前缀 + 标题 + 时间', example: '秒贴_研发例会纪要_1130_0945.pdf' }
 ]);
 
-/**
- * 内置业务场景排版预设模板
- */
 const BUILTIN_TEMPLATES = Object.freeze([
   {
     id: 'builtin_mobile_dialogue',
@@ -394,9 +358,6 @@ const BUILTIN_TEMPLATES = Object.freeze([
   }
 ]);
 
-/**
- * 全局快捷键预设列表
- */
 const SHORTCUT_PRESETS = Object.freeze([
   {
     value: 'CommandOrControl+Shift+V',
@@ -424,9 +385,6 @@ const SHORTCUT_PRESETS = Object.freeze([
   }
 ]);
 
-/**
- * PDF 离屏渲染基础页面规格
- */
 const PDF_PAGE_PROFILES = Object.freeze({
   mobile: {
     windowWidth: 520,
@@ -447,23 +405,14 @@ const GUARD_THRESHOLD_OPTIONS = Object.freeze([200, 400, 800, 1500]);
 const SUPPORTED_IMPORT_EXTENSIONS = Object.freeze(['.txt', '.md', '.markdown', '.html', '.htm', '.docx']);
 const SUPPORTED_IMAGE_EXTENSIONS = Object.freeze(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']);
 
-/**
- * 根据操作系统返回常规粘贴按键文案
- */
 function getPasteKeyLabel(platform = process.platform) {
   return platform === 'darwin' ? 'Command + V' : 'Ctrl + V';
 }
 
-/**
- * 根据主题 ID 获取主题色板对象（非法值回退至默认主题）
- */
 function resolveThemePreset(themeId) {
   return THEME_PRESETS.find((item) => item.id === themeId) || THEME_PRESETS[0];
 }
 
-/**
- * 解析 PDF 页面边距配置
- */
 function resolvePdfMargins(pdfStyle, marginKey = 'normal') {
   const bucket = PDF_MARGIN_PRESETS[marginKey] || PDF_MARGIN_PRESETS.normal;
   return pdfStyle === 'a4' ? bucket.a4 : bucket.mobile;

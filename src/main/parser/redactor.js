@@ -1,11 +1,3 @@
-/**
- * 模块名称：隐私与敏感信息智能识别脱敏引擎
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：在文档预览与多格式导出前，自动识别并打码手机号、身份证号、电子邮箱、
- *           银行卡号、IPv4 地址及常见密钥令牌，同时支持自定义敏感词替换词典；
- *           处理富文本 HTML 时仅作用于正文文本节点，确保标签属性与图片数据完好无损。
- */
-
 const { DEFAULT_REDACT_RULES } = require('../config');
 
 const RULE_LABELS = {
@@ -160,9 +152,6 @@ function applyRedactionToSegment(segment, rules, customEntries, counts) {
   return out;
 }
 
-/**
- * 构建人类可读的脱敏命中汇总
- */
 function buildSummary(counts) {
   let hitCount = 0;
   const parts = [];
@@ -178,9 +167,6 @@ function buildSummary(counts) {
   };
 }
 
-/**
- * 对纯文本执行脱敏
- */
 function redactText(text, options = {}) {
   const rules = { ...DEFAULT_REDACT_RULES, ...(options.redactRules || {}) };
   const customEntries = parseCustomTerms(options.customRedactTerms);
@@ -189,9 +175,7 @@ function redactText(text, options = {}) {
   return { text: redacted, ...buildSummary(counts) };
 }
 
-/**
- * 对 HTML 字符串仅在文本节点层面执行脱敏，完全保留标签与属性（包括图片 Base64）
- */
+// 仅处理标签外的文本片段，避免误伤属性和 Base64 图片
 function redactHtml(html, options = {}) {
   const source = String(html || '');
   if (!source) return { html: '', hitCount: 0, counts: {}, summaryText: '未检测到敏感信息' };
@@ -211,9 +195,6 @@ function redactHtml(html, options = {}) {
   return { html: result, ...buildSummary(counts) };
 }
 
-/**
- * 统一对多模态转换载荷执行脱敏（当 settings.redactEnabled 为 true 时替换，否则仅返回原载荷）
- */
 function redactPayload(payload = {}, settings = {}) {
   const text = String(payload.text || '');
   const html = String(payload.html || '');

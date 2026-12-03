@@ -1,9 +1,3 @@
-/* ==========================================================================
- * 样式模块：秒贴长文智能转档软件 V1.0 离线排版与打印样式表
- * 功能说明：支持清新阅读、商务公文、学术笔记、极简黑白四套动态主题变量，
- *           适配移动端窄页版式与标准 A4 宽页版式，支持自动目录、水印层与分页防截断。
- * ========================================================================== */
-
 * {
   box-sizing: border-box;
   -webkit-print-color-adjust: exact;
@@ -43,7 +37,7 @@ body.is-preview {
   justify-content: space-between;
 }
 
-/* 实体出版级无渐变版头（各主题通过 data-doc-theme 独立演绎版式气质） */
+/* 版头去渐变，由各主题通过 data-doc-theme 覆盖 */
 .doc-header {
   background: transparent;
   border: none;
@@ -551,7 +545,7 @@ figcaption {
   line-height: 1.6;
 }
 
-/* ---------- 扩展排版：高亮、删除线、待办清单、离线公式与脚注 ---------- */
+/* 扩展排版：高亮、删除线、待办、公式、脚注 */
 mark {
   background: #fef08a;
   color: #111827;
@@ -715,7 +709,7 @@ del {
   border-radius: 999px;
 }
 
-/* ---------- 高清长图 PNG 渲染模式（遵循页边距设置，取消图片压扁限高） ---------- */
+/* 长图 PNG 导出模式（放开图片限高） */
 body.is-png-export {
   position: relative;
   min-height: 100%;

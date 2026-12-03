@@ -1,9 +1,3 @@
-/* ==========================================================================
- * 模块名称：秒贴长文智能转档软件 V1.0 · 双轨高密度桌面设计系统
- * 设计语言：纯黑极细全局图标轨 + 顶部居中命令胶囊 + 浅灰外框嵌套圆角白画布 +
- *           黑白高对比主操作按钮 + 淡靛紫选中高亮 + 完整浅色/深色双模式自适应
- * ========================================================================== */
-
 :root,
 html[data-theme="light"] {
   --shell-bg: #f3f4f6;
@@ -41,7 +35,7 @@ html[data-theme="light"] {
   --paper-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 10px 28px rgba(15, 23, 42, 0.06);
   --dialog-shadow: 0 22px 58px rgba(15, 23, 42, 0.18), 0 2px 10px rgba(15, 23, 42, 0.06);
 
-  /* Apple Liquid Glass 毛玻璃与弹簧动效参数 */
+  /* 浮层毛玻璃与过渡曲线 */
   --glass-bg: rgba(255, 255, 255, 0.8);
   --glass-border: rgba(255, 255, 255, 0.75);
   --glass-ring: rgba(15, 23, 42, 0.09);
@@ -153,7 +147,7 @@ body {
   white-space: nowrap;
 }
 
-/* ==================== 整体三层壳层框架 ==================== */
+/* 外层框架 */
 .app-frame {
   height: 100vh;
   display: flex;
@@ -161,7 +155,7 @@ body {
   background: var(--shell-bg);
 }
 
-/* ---------- 顶部 44px 通栏命令条 ---------- */
+/* 顶部 44px 命令栏 */
 .top-chrome {
   height: 44px;
   padding: 0 10px 0 12px;
@@ -388,7 +382,7 @@ body.platform-win .traffic-spacer {
   opacity: 0.72;
 }
 
-/* ==================== 下方主体：毛玻璃伸缩轨 + 圆角主白画布 ==================== */
+/* 主体区：左侧导航轨 + 右侧内容画布 */
 .shell-body {
   flex: 1;
   min-height: 0;
@@ -658,7 +652,7 @@ body.platform-win .traffic-spacer {
   align-items: center;
 }
 
-/* ---------- 右侧主圆角白卡片舞台 ---------- */
+/* 右侧主内容区 */
 .workspace-card {
   flex: 1;
   min-width: 0;
@@ -749,7 +743,7 @@ body.platform-win .traffic-spacer {
   transform: rotate(180deg);
 }
 
-/* Apple Liquid Glass 通用毛玻璃浮层 */
+/* 通用弹出浮层 */
 @keyframes glassPop {
   from {
     opacity: 0;
@@ -926,7 +920,7 @@ body.platform-win .traffic-spacer {
   background: var(--board-bg);
 }
 
-/* ==================== 视图 1：双屏文档工作台 ==================== */
+/* 视图 1：双屏工作台 */
 .split-canvas {
   flex: 1;
   min-height: 0;
@@ -1710,7 +1704,7 @@ body.platform-win .traffic-spacer {
   font-weight: 500;
 }
 
-/* ==================== 视图 2-5：圆角白卡工作面板 ==================== */
+/* 视图 2-5：通用内容面板 */
 .board-container {
   width: 100%;
   max-width: 880px;
@@ -2571,7 +2565,7 @@ html[data-theme="dark"] .fmt-text.fmt-txt { background: rgba(148, 163, 184, 0.16
   gap: 5px;
 }
 
-/* ==================== 全局 ⌘K 命令检索面板 ==================== */
+/* ⌘K 命令面板 */
 .cmd-backdrop {
   position: fixed;
   inset: 0;
@@ -2701,7 +2695,7 @@ html[data-theme="dark"] .fmt-text.fmt-txt { background: rgba(148, 163, 184, 0.16
   color: var(--ink-3);
 }
 
-/* ==================== 拖拽遮罩与 Toast ==================== */
+/* 拖拽遮罩与 Toast */
 .drop-overlay {
   position: fixed;
   inset: 0;

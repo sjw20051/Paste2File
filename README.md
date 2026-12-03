@@ -143,7 +143,7 @@ npm start
 常用研发与构建命令：
 
 ```bash
-npm test                  # 语法校验（36 个 JS 文件）+ 23 项核心单元测试
+npm test                  # 语法校验（40 个 JS 文件）+ 23 项核心单元测试
 npm run check             # 仅运行语法与规范检查
 npm run generate:icons    # 重新生成 macOS / Windows 应用图标与托盘图标
 npm run build:mac:local   # 本地快速打包未签名 macOS .app

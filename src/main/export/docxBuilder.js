@@ -1,14 +1,3 @@
-/**
- * 模块名称：纯原生零依赖 Word (.docx / OOXML) 文档生成引擎
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：完全基于 Node.js 内置 zlib 模块实现标准 ZIP 打包与 Office Open XML 生成，
- *           支持多级标题、行内样式（加粗/斜体/删除线/高亮/代码/上下标）、离线数学与化学公式、
- *           脚注与尾注区块、待办列表、多轮对话、引用块、带语言标注代码块、跨页表头重复数据表格、
- *           原生页眉页脚动态页码、自适应横竖页及内嵌 PNG/JPEG 图片与图注，
- *           生成的 .docx 文件可在 Microsoft Word、WPS Office 与 Apple Pages 中原生编辑。
- */
-
-const zlib = require('zlib');
 const { APP_SHORT_NAME, resolveThemePreset } = require('../config');
 const { formatDateTime, extractTitle, extractDisplayTitle, stripLeadingMatchingHeading } = require('../parser/filename');
 const { detectDialogueTurns } = require('../parser/dialogue');
@@ -20,147 +9,9 @@ const {
   replaceLatexCommand2,
   splitPipeRow
 } = require('../parser/markdown');
+const { buildZipBuffer } = require('../utils/zip');
 
-const DOCX_LATEX_SYMBOLS = [
-  ['\\rightleftharpoons', '⇌'],
-  ['\\leftrightarrow', '↔'],
-  ['\\Rightarrow', '⇒'],
-  ['\\Leftarrow', '⇐'],
-  ['\\rightarrow', '→'],
-  ['\\leftarrow', '←'],
-  ['\\to', '→'],
-  ['\\Delta', 'Δ'],
-  ['\\Sigma', 'Σ'],
-  ['\\Omega', 'Ω'],
-  ['\\Lambda', 'Λ'],
-  ['\\Gamma', 'Γ'],
-  ['\\Theta', 'Θ'],
-  ['\\Phi', 'Φ'],
-  ['\\Psi', 'Ψ'],
-  ['\\alpha', 'α'],
-  ['\\beta', 'β'],
-  ['\\gamma', 'γ'],
-  ['\\delta', 'δ'],
-  ['\\epsilon', 'ε'],
-  ['\\theta', 'θ'],
-  ['\\lambda', 'λ'],
-  ['\\mu', 'μ'],
-  ['\\pi', 'π'],
-  ['\\rho', 'ρ'],
-  ['\\sigma', 'σ'],
-  ['\\tau', 'τ'],
-  ['\\phi', 'φ'],
-  ['\\omega', 'ω'],
-  ['\\pm', '±'],
-  ['\\times', '×'],
-  ['\\cdot', '·'],
-  ['\\div', '÷'],
-  ['\\leq', '≤'],
-  ['\\geq', '≥'],
-  ['\\neq', '≠'],
-  ['\\approx', '≈'],
-  ['\\equiv', '≡'],
-  ['\\infty', '∞'],
-  ['\\partial', '∂'],
-  ['\\nabla', '∇'],
-  ['\\sum', '∑'],
-  ['\\prod', '∏'],
-  ['\\int', '∫'],
-  ['\\degree', '°'],
-  ['\\circ', '°'],
-  ['\\dagger', '†'],
-  ['\\ddagger', '‡']
-];
-
-/* ==================== 1. 纯原生标准 ZIP 打包器 ==================== */
-
-const CRC32_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i += 1) {
-    let c = i;
-    for (let k = 0; k < 8; k += 1) {
-      c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-    }
-    table[i] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(buffer) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buffer.length; i += 1) {
-    c = CRC32_TABLE[(c ^ buffer[i]) & 0xff] ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-/**
- * 将内存文件列表打包为标准 ZIP Buffer（Deflate 压缩，完全符合 PKWARE 规范）
- */
-function buildZipBuffer(entries) {
-  const localParts = [];
-  const centralParts = [];
-  let offset = 0;
-
-  for (const entry of entries) {
-    const nameBuf = Buffer.from(entry.name, 'utf8');
-    const dataBuf = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(String(entry.data), 'utf8');
-    const compressed = zlib.deflateRawSync(dataBuf, { level: 6 });
-    const checksum = crc32(dataBuf);
-
-    const localHeader = Buffer.alloc(30);
-    localHeader.writeUInt32LE(0x04034b50, 0);
-    localHeader.writeUInt16LE(20, 4);
-    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 文件名标记
-    localHeader.writeUInt16LE(8, 8);      // Deflate
-    localHeader.writeUInt16LE(0, 10);
-    localHeader.writeUInt16LE(0, 12);
-    localHeader.writeUInt32LE(checksum, 14);
-    localHeader.writeUInt32LE(compressed.length, 18);
-    localHeader.writeUInt32LE(dataBuf.length, 22);
-    localHeader.writeUInt16LE(nameBuf.length, 26);
-    localHeader.writeUInt16LE(0, 28);
-
-    localParts.push(localHeader, nameBuf, compressed);
-
-    const centralHeader = Buffer.alloc(46);
-    centralHeader.writeUInt32LE(0x02014b50, 0);
-    centralHeader.writeUInt16LE(20, 4);
-    centralHeader.writeUInt16LE(20, 6);
-    centralHeader.writeUInt16LE(0x0800, 8);
-    centralHeader.writeUInt16LE(8, 10);
-    centralHeader.writeUInt16LE(0, 12);
-    centralHeader.writeUInt16LE(0, 14);
-    centralHeader.writeUInt32LE(checksum, 16);
-    centralHeader.writeUInt32LE(compressed.length, 20);
-    centralHeader.writeUInt32LE(dataBuf.length, 24);
-    centralHeader.writeUInt16LE(nameBuf.length, 28);
-    centralHeader.writeUInt16LE(0, 30);
-    centralHeader.writeUInt16LE(0, 32);
-    centralHeader.writeUInt16LE(0, 34);
-    centralHeader.writeUInt16LE(0, 36);
-    centralHeader.writeUInt32LE(0, 38);
-    centralHeader.writeUInt32LE(offset, 42);
-
-    centralParts.push(centralHeader, nameBuf);
-    offset += localHeader.length + nameBuf.length + compressed.length;
-  }
-
-  const centralDir = Buffer.concat(centralParts);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0);
-  eocd.writeUInt16LE(0, 4);
-  eocd.writeUInt16LE(0, 6);
-  eocd.writeUInt16LE(entries.length, 8);
-  eocd.writeUInt16LE(entries.length, 10);
-  eocd.writeUInt32LE(centralDir.length, 12);
-  eocd.writeUInt32LE(offset, 16);
-  eocd.writeUInt16LE(0, 20);
-
-  return Buffer.concat([...localParts, centralDir, eocd]);
-}
-
-/* ==================== 2. XML 与媒体尺寸解析工具 ==================== */
+// --- XML 转义与图片尺寸解析 ---
 
 function xmlEscape(text) {
   return String(text || '')
@@ -221,7 +72,7 @@ function parseDataUriImage(rawItem) {
   return { ext, buffer, width: dims.width, height: dims.height, caption };
 }
 
-/* ==================== 3. OOXML 段落与表格构件 ==================== */
+// --- OOXML 段落与表格 ---
 
 function buildRunXml(text, opts = {}) {
   const rPr = [];
@@ -470,7 +321,7 @@ function buildImageDrawingXml(relId, docPrId, widthPx, heightPx, isLandscape) {
   </w:drawing></w:r></w:p>`;
 }
 
-/* ==================== 4. 文本块转 OOXML 管线 ==================== */
+// --- 文本块转 OOXML ---
 
 function splitPipeCells(line) {
   return splitPipeRow(line);
@@ -735,7 +586,7 @@ function renderMarkdownToWordXml(markdownText, themeHex, bodyHalfPt, lineTwips, 
   return blocks.join('\n');
 }
 
-/* ==================== 5. 主导出函数：生成完整 .docx Buffer ==================== */
+// --- 主导出入口 ---
 
 function buildDocxBuffer(payload = {}, options = {}) {
   const rawText = String(payload.text || '').replace(/\r\n?/g, '\n').trim();

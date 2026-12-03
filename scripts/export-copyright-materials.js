@@ -42,6 +42,8 @@ const SOURCE_FILES_ORDER = [
   'src/main/parser/htmlSanitizer.js',
   'src/main/parser/htmlToMarkdown.js',
   'src/main/parser/filename.js',
+  'src/main/parser/docxReader.js',
+  'src/main/utils/zip.js',
   'src/renderer/index.html',
   'src/main/export/print.css',
   'src/renderer/styles.css',
@@ -53,6 +55,9 @@ const SOURCE_FILES_ORDER = [
   'src/main/platform/bridge.js',
   'src/preload/index.js',
   'src/renderer/views.js',
+  'src/renderer/visualEditor.js',
+  'src/renderer/commandPalette.js',
+  'src/renderer/batchHistory.js',
   'src/renderer/app.js',
   'native/mac-helper.swift',
   'native/win/clipboard-paste.ps1'

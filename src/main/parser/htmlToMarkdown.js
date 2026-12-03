@@ -1,10 +1,3 @@
-/**
- * 模块名称：富文本 HTML 转标准 Markdown 反向清洗引擎
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：将剪贴板或网页复制的富文本 HTML（含表格、标题、列表、引用、代码块与图片）
- *           纯本地无损清洗为标准 GFM Markdown 文档，便于笔记软件收录与二次加工。
- */
-
 const { APP_SHORT_NAME } = require('../config');
 const { stripHtmlTags, sanitizeRichHtml, shouldUseRichHtml } = require('./htmlSanitizer');
 const { extractTitle, formatDateTime } = require('./filename');

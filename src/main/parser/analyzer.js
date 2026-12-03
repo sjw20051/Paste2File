@@ -1,11 +1,3 @@
-/**
- * 模块名称：多模态内容结构识别与统计分析引擎
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：在文档转换前对纯文本、Markdown、富文本 HTML 与图片数据进行实时结构剖析，
- *           计算字数、段落、表格、代码块、待办项、公式块、脚注、图片、发言人轮次、
- *           隐私敏感词命中数、阅读时长及预估页数，供实时预览面板与批量调度使用。
- */
-
 const { extractTitle } = require('./filename');
 const { detectDialogueTurns } = require('./dialogue');
 const { stripHtmlTags, shouldUseRichHtml } = require('./htmlSanitizer');

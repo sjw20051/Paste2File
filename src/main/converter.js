@@ -1,10 +1,3 @@
-/**
- * 模块名称：核心剪贴板捕获、单次转换与批量/合订本转档调度服务
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：协调剪贴板多模态读取、输入校验、五大格式导出引擎、合订本合并导出、
- *           历史记录入库、过期文件清理及原生剪贴板回写/自动粘贴。
- */
-
 const fs = require('fs');
 const path = require('path');
 const { clipboard, Notification, shell } = require('electron');
@@ -219,8 +212,6 @@ function createConversionService({ store, onToast, onStateChange, onBeforeClipbo
     try {
       const exportPayload = { ...input };
       if (input.overwriteTarget && input.overwriteTarget.filePath) {
-        const fs = require('fs');
-        const path = require('path');
         try {
           const realRoot = fs.realpathSync(store.outputDir);
           const candidate = path.resolve(input.overwriteTarget.filePath);

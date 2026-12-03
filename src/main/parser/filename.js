@@ -1,10 +1,3 @@
-/**
- * 模块名称：智能文档标题提取、命名规则生成与防乱码编码工具
- * 所属软件：秒贴长文智能转档软件 V1.0（简称：秒贴）
- * 功能说明：自动从正文首行提炼核心标题、规避 Windows 系统保留文件名与非法路径字符，
- *           支持多种命名模板及 UTF-8 BOM + CRLF 文本格式化。
- */
-
 const WINDOWS_RESERVED_NAMES = new Set([
   'CON', 'PRN', 'AUX', 'NUL',
   'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
