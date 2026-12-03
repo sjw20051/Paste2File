@@ -11,6 +11,7 @@
     "build:mac-helper": "node scripts/build-mac-helper.js",
     "generate:icons": "node scripts/generate-icons.js",
     "export:copyright": "node scripts/export-copyright-materials.js",
+    "sync:mp": "node scripts/sync-miniprogram-core.js",
     "test": "npm run check && node tests/run-tests.js",
     "build:mac": "npm run build:mac-helper && npm run generate:icons && electron-builder --mac --publish never",
     "build:mac:local": "npm run build:mac-helper && npm run generate:icons && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --dir --publish never",
@@ -30,6 +31,7 @@
     },
     "files": [
       "src/**/*",
+      "packages/core/**/*",
       "assets/**/*",
       "package.json"
     ],

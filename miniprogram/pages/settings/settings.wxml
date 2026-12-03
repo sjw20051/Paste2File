@@ -1,0 +1,143 @@
+<view class="page-wrap">
+  <!-- 版式与修饰 -->
+  <view class="card">
+    <view class="card-title-row">
+      <text class="card-title">文档版式与修饰</text>
+      <text class="card-sub">本地离线生效</text>
+    </view>
+
+    <view class="setting-row">
+      <text class="setting-label">页面尺寸</text>
+      <view class="seg-row">
+        <view class="seg-chip {{settings.pdfStyle === 'mobile' ? 'active' : ''}}" data-val="mobile" bindtap="onSetPdfStyle">手机阅读版</view>
+        <view class="seg-chip {{settings.pdfStyle === 'a4' ? 'active' : ''}}" data-val="a4" bindtap="onSetPdfStyle">A4 正式版</view>
+      </view>
+    </view>
+
+    <view class="setting-row">
+      <text class="setting-label">字号档位</text>
+      <view class="seg-row">
+        <view
+          class="seg-chip {{settings.fontScale === item.value ? 'active' : ''}}"
+          wx:for="{{fontScales}}"
+          wx:key="value"
+          data-val="{{item.value}}"
+          bindtap="onSetFontScale"
+        >
+          {{item.label}}
+        </view>
+      </view>
+    </view>
+
+    <view class="setting-row switch-row">
+      <view class="switch-info">
+        <text class="setting-label">自动识别多轮对话</text>
+        <text class="setting-desc">把「我：/ AI：/ 时间戳」渲染为对话卡片</text>
+      </view>
+      <switch checked="{{settings.detectDialogue}}" color="#07C160" data-key="detectDialogue" bindchange="onSwitchChange" />
+    </view>
+
+    <view class="setting-row switch-row">
+      <view class="switch-info">
+        <text class="setting-label">显示文档附加信息</text>
+        <text class="setting-desc">在标题下方展示生成时间与当前主题名</text>
+      </view>
+      <switch checked="{{settings.showDocMeta}}" color="#07C160" data-key="showDocMeta" bindchange="onSwitchChange" />
+    </view>
+
+    <view class="setting-row">
+      <text class="setting-label">页眉文案（可选）</text>
+      <input
+        class="text-input"
+        value="{{settings.headerText}}"
+        maxlength="40"
+        placeholder="留空则不显示页眉"
+        data-key="headerText"
+        bindblur="onInputBlur"
+      />
+    </view>
+
+    <view class="setting-row">
+      <text class="setting-label">斜纹防泄露水印（可选）</text>
+      <input
+        class="text-input"
+        value="{{settings.watermarkText}}"
+        maxlength="24"
+        placeholder="如：仅供内部审阅"
+        data-key="watermarkText"
+        bindblur="onInputBlur"
+      />
+    </view>
+
+    <view class="setting-row">
+      <text class="setting-label">文件命名规则</text>
+      <view class="seg-row">
+        <view
+          class="seg-chip {{settings.filenamePattern === item.value ? 'active' : ''}}"
+          wx:for="{{filenamePatterns}}"
+          wx:key="value"
+          data-val="{{item.value}}"
+          bindtap="onSetFilenamePattern"
+        >
+          {{item.shortLabel}}
+        </view>
+      </view>
+    </view>
+
+    <view class="setting-row" wx:if="{{settings.filenamePattern === 'prefix_title'}}">
+      <text class="setting-label">自定义文件前缀</text>
+      <input
+        class="text-input"
+        value="{{settings.filenamePrefix}}"
+        maxlength="16"
+        placeholder="默认：秒贴"
+        data-key="filenamePrefix"
+        bindblur="onInputBlur"
+      />
+    </view>
+  </view>
+
+  <!-- 隐私安全脱敏 -->
+  <view class="card">
+    <view class="card-title-row">
+      <text class="card-title">本地隐私脱敏</text>
+      <switch checked="{{settings.redactEnabled}}" color="#07C160" data-key="redactEnabled" bindchange="onSwitchChange" />
+    </view>
+    <text class="card-sub block-desc">导出前在手机本地自动打码敏感信息，原始文本不会上传任何服务器。</text>
+
+    <view class="rules-grid">
+      <view
+        class="rule-pill {{settings.redactRules[item.key] ? 'on' : ''}}"
+        wx:for="{{redactRuleItems}}"
+        wx:key="key"
+        data-rule="{{item.key}}"
+        bindtap="onToggleRule"
+      >
+        <text>{{item.label}}</text>
+        <text class="rule-state">{{settings.redactRules[item.key] ? '开' : '关'}}</text>
+      </view>
+    </view>
+
+    <view class="setting-row">
+      <text class="setting-label">自定义脱敏词典</text>
+      <textarea
+        class="terms-textarea"
+        value="{{settings.customRedactTerms}}"
+        maxlength="1000"
+        placeholder="每行一条，支持「原词=>替换词」，如：张三=>某同学"
+        data-key="customRedactTerms"
+        bindblur="onInputBlur"
+      />
+    </view>
+  </view>
+
+  <!-- 关于与重置 -->
+  <view class="card about-card">
+    <view class="card-title-row">
+      <text class="card-title">关于秒贴小程序</text>
+      <text class="pill-badge emerald">100% 本地离线</text>
+    </view>
+    <text class="card-sub block-desc">所有解析、隐私脱敏、Word / PDF / 长图生成均在微信本地沙箱完成，不经过任何云端服务器。</text>
+    <button class="btn-secondary reset-btn" bindtap="onResetSettings">恢复默认配置</button>
+  </view>
+</view>

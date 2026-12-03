@@ -1,0 +1,44 @@
+<view class="page-wrap">
+  <!-- 顶部筛选与清空 -->
+  <view class="card filter-card">
+    <view class="card-title-row">
+      <text class="card-title">最近记录（{{filtered.length}}）</text>
+      <button class="btn-danger" wx:if="{{allCount > 0}}" bindtap="onClearAll">清空历史</button>
+    </view>
+    <view class="seg-row">
+      <view
+        class="seg-chip {{activeFormat === item.value ? 'active' : ''}}"
+        wx:for="{{filterOptions}}"
+        wx:key="value"
+        data-val="{{item.value}}"
+        bindtap="onSelectFilter"
+      >
+        {{item.label}}
+      </view>
+    </view>
+  </view>
+
+  <!-- 记录列表 -->
+  <view class="empty-box" wx:if="{{filtered.length === 0}}">
+    <view class="empty-title">暂无转档记录</view>
+    <view class="empty-sub">在工作台生成 PDF、Word 或长图后会自动保留在此，方便随时再次转发。</view>
+  </view>
+
+  <view class="card history-card" wx:for="{{filtered}}" wx:key="id">
+    <view class="history-head">
+      <text class="fmt-tag fmt-{{item.format}}">{{item.formatUpper}}</text>
+      <text class="history-title">{{item.fileName}}</text>
+    </view>
+    <text class="history-preview">{{item.previewText}}</text>
+    <view class="history-meta">
+      <text>{{item.sizeText}} · {{item.charCount}} 字 · {{item.timeText}}</text>
+      <text class="pill-badge emerald" wx:if="{{item.redactHitCount > 0}}">脱敏 {{item.redactHitCount}} 处</text>
+    </view>
+    <view class="history-actions">
+      <button class="btn-ghost action-emerald" data-id="{{item.id}}" bindtap="onShareItem">转发好友</button>
+      <button class="btn-ghost" data-id="{{item.id}}" bindtap="onPreviewItem">预览</button>
+      <button class="btn-ghost" wx:if="{{item.sourceText}}" data-id="{{item.id}}" bindtap="onReloadItem">重新编辑</button>
+      <button class="btn-danger" data-id="{{item.id}}" bindtap="onDeleteItem">删除</button>
+    </view>
+  </view>
+</view>

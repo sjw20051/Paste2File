@@ -1,0 +1,87 @@
+.filter-card {
+  padding-bottom: 20rpx;
+}
+
+.history-card {
+  padding: 22rpx;
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 10rpx;
+}
+
+.fmt-tag {
+  font-size: 20rpx;
+  font-weight: 700;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  background: #f3f4f6;
+  color: #374151;
+  flex-shrink: 0;
+}
+
+.fmt-pdf {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.fmt-docx {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.fmt-png {
+  background: #f5f3ff;
+  color: #7c3aed;
+}
+
+.fmt-md {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.history-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.history-preview {
+  display: block;
+  font-size: 24rpx;
+  color: #6b7280;
+  margin-bottom: 12rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 22rpx;
+  color: #9ca3af;
+  margin-bottom: 16rpx;
+}
+
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid #f3f4f6;
+}
+
+.action-emerald {
+  background: #ecfdf5;
+  color: #047857;
+  font-weight: 500;
+}

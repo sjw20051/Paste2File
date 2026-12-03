@@ -1,0 +1,141 @@
+<view class="page-wrap workspace-page">
+  <!-- 顶部快捷输入栏 -->
+  <view class="card quick-bar-card">
+    <view class="quick-actions">
+      <button class="act-btn act-primary" bindtap="onPasteClipboard">粘贴剪贴板</button>
+      <button class="act-btn" bindtap="onImportChatFile">导入聊天文件</button>
+      <button class="act-btn" bindtap="onAddImages">添加图片</button>
+      <button class="act-btn" bindtap="onPickSample">示例</button>
+      <button class="act-btn act-muted" bindtap="onClearInput" wx:if="{{text || images.length}}">清空</button>
+    </view>
+  </view>
+
+  <!-- 编辑与实时识别区 -->
+  <view class="card editor-card">
+    <view class="meta-strip">
+      <view class="meta-tags">
+        <text class="pill-badge">{{charCountText}}</text>
+        <text class="pill-badge">{{modeLabel}}</text>
+        <text class="pill-badge" wx:if="{{estimatedPages > 0}}">约 {{estimatedPages}} 页</text>
+      </view>
+      <view class="redact-chip {{settings.redactEnabled ? 'on' : ''}}" bindtap="onToggleRedact">
+        <text>{{settings.redactEnabled ? '脱敏已开' : '隐私脱敏'}}</text>
+        <text class="redact-count" wx:if="{{redactHits > 0}}">({{redactHits}})</text>
+      </view>
+    </view>
+
+    <textarea
+      class="editor-textarea"
+      value="{{text}}"
+      maxlength="-1"
+      auto-height="{{false}}"
+      show-confirm-bar="{{false}}"
+      placeholder="粘贴长文、AI 对话、会议纪要或 Markdown 表格，100% 本地离线转为文件发给微信好友…"
+      bindinput="onTextInput"
+    />
+
+    <view class="filename-row">
+      <text class="filename-label">自定义文件名</text>
+      <input
+        class="filename-input"
+        value="{{customFileName}}"
+        maxlength="64"
+        placeholder="留空则按正文自动命名"
+        bindinput="onFileNameInput"
+      />
+    </view>
+
+    <!-- 已添加图片列表 -->
+    <view class="image-list" wx:if="{{images.length > 0}}">
+      <view class="image-item" wx:for="{{images}}" wx:key="src">
+        <image class="img-thumb" src="{{item.src}}" mode="aspectFill" />
+        <input
+          class="img-caption"
+          value="{{item.caption}}"
+          data-index="{{index}}"
+          placeholder="可选图注…"
+          bindinput="onImageCaptionInput"
+        />
+        <text class="img-del" data-index="{{index}}" bindtap="onRemoveImage">删除</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 格式与纸张主题速选 -->
+  <view class="card style-card">
+    <view class="card-title-row">
+      <text class="card-title">输出格式</text>
+      <text class="card-sub">{{activeFormatDesc}}</text>
+    </view>
+    <view class="seg-row">
+      <view
+        class="seg-chip {{settings.format === item.value ? 'active' : ''}}"
+        wx:for="{{formatOptions}}"
+        wx:key="value"
+        data-value="{{item.value}}"
+        bindtap="onSelectFormat"
+      >
+        {{item.label}}
+      </view>
+    </view>
+
+    <view class="theme-section" wx:if="{{settings.format !== 'txt' && settings.format !== 'md'}}">
+      <view class="card-title-row theme-header">
+        <text class="card-title">纸张主题</text>
+        <text class="card-sub">{{activeThemeName}} · {{settings.pdfStyle === 'a4' ? 'A4 版' : '手机阅读版'}}</text>
+      </view>
+      <scroll-view class="theme-scroll" scroll-x enable-flex>
+        <view class="theme-row">
+          <view
+            class="theme-card {{settings.theme === item.id ? 'active' : ''}}"
+            wx:for="{{themes}}"
+            wx:key="id"
+            data-id="{{item.id}}"
+            bindtap="onSelectTheme"
+          >
+            <view class="theme-swatch" style="background: {{item.paper}}; border-color: {{item.rule}};">
+              <view class="swatch-bar" style="background: {{item.accent}};"></view>
+              <view class="swatch-line" style="background: {{item.heading}};"></view>
+              <view class="swatch-line short" style="background: {{item.muted}};"></view>
+            </view>
+            <text class="theme-name">{{item.name}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+
+  <!-- 最近生成提示条 -->
+  <view class="card last-result-card" wx:if="{{lastRecord}}">
+    <view class="last-info">
+      <text class="last-name">{{lastRecord.fileName}}</text>
+      <text class="last-meta">{{lastRecord.sizeText}} · {{lastRecord.redactHitCount ? ('已脱敏 ' + lastRecord.redactHitCount + ' 处') : '本地离线生成'}}</text>
+    </view>
+    <view class="last-actions">
+      <button class="btn-ghost" bindtap="onPreviewLast">打开</button>
+      <button class="btn-ghost emerald-txt" bindtap="onShareLast">再转发</button>
+    </view>
+  </view>
+
+  <!-- 隐藏离屏 Canvas（用于 PDF / 长图本地绘制） -->
+  <canvas type="2d" id="renderCanvas" class="offscreen-canvas" />
+
+  <!-- 底部悬浮双主按钮 -->
+  <view class="bottom-dock">
+    <button
+      class="btn-secondary dock-btn-sub"
+      disabled="{{busy}}"
+      bindtap="onExportAndPreview"
+    >
+      预览成稿
+    </button>
+    <button
+      class="btn-emerald dock-btn-main"
+      disabled="{{busy}}"
+      loading="{{busy}}"
+      bindtap="onExportAndShare"
+    >
+      {{busy ? '正在生成…' : '生成并转发好友'}}
+    </button>
+  </view>
+</view>

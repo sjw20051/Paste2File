@@ -3,7 +3,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const rootDir = path.resolve(__dirname, '..');
-const scanRoots = ['src', 'docs', 'scripts', 'tests'];
+const scanRoots = ['src', 'packages', 'miniprogram', 'docs', 'scripts', 'tests'];
 
 function collectJsFiles(dir) {
   const results = [];
@@ -24,4 +24,4 @@ for (const file of files) {
   execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
 }
 
-console.log(`语法检查通过（共 ${files.length} 个 JS 文件）。`);
+console.log(`Syntax check passed for ${files.length} JS files.`);

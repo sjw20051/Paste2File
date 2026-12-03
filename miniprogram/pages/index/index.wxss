@@ -1,0 +1,290 @@
+.workspace-page {
+  padding-bottom: calc(164rpx + env(safe-area-inset-bottom));
+}
+
+.quick-bar-card {
+  padding: 18rpx 20rpx;
+}
+
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.act-btn {
+  margin: 0;
+  padding: 12rpx 22rpx;
+  font-size: 25rpx;
+  font-weight: 500;
+  line-height: 1.3;
+  border-radius: 14rpx;
+  background: #f3f4f6;
+  color: #1f2937;
+}
+
+.act-primary {
+  background: #111827;
+  color: #ffffff;
+}
+
+.act-muted {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.editor-card {
+  padding: 20rpx 22rpx;
+}
+
+.meta-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+
+.meta-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.redact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 500;
+  background: #f3f4f6;
+  color: #4b5563;
+  flex-shrink: 0;
+}
+
+.redact-chip.on {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.redact-count {
+  font-weight: 700;
+}
+
+.editor-textarea {
+  width: 100%;
+  height: 360rpx;
+  font-size: 27rpx;
+  line-height: 1.6;
+  color: #111827;
+  background: #f9fafb;
+  border-radius: 14rpx;
+  padding: 18rpx;
+}
+
+.filename-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #f3f4f6;
+}
+
+.filename-label {
+  font-size: 24rpx;
+  color: #6b7280;
+  flex-shrink: 0;
+}
+
+.filename-input {
+  flex: 1;
+  font-size: 25rpx;
+  color: #111827;
+  background: #f9fafb;
+  border-radius: 10rpx;
+  padding: 10rpx 16rpx;
+  height: 60rpx;
+}
+
+.image-list {
+  margin-top: 16rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.image-item {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  background: #f9fafb;
+  padding: 10rpx 14rpx;
+  border-radius: 12rpx;
+}
+
+.img-thumb {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 8rpx;
+  flex-shrink: 0;
+}
+
+.img-caption {
+  flex: 1;
+  font-size: 24rpx;
+  height: 52rpx;
+}
+
+.img-del {
+  font-size: 24rpx;
+  color: #dc2626;
+  padding: 6rpx 10rpx;
+}
+
+.theme-section {
+  margin-top: 24rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid #f3f4f6;
+}
+
+.theme-header {
+  margin-bottom: 14rpx;
+}
+
+.theme-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.theme-row {
+  display: inline-flex;
+  gap: 14rpx;
+  padding-bottom: 6rpx;
+}
+
+.theme-card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  width: 132rpx;
+  padding: 10rpx;
+  border-radius: 14rpx;
+  border: 2rpx solid transparent;
+  background: #f9fafb;
+}
+
+.theme-card.active {
+  border-color: #111827;
+  background: #ffffff;
+}
+
+.theme-swatch {
+  width: 104rpx;
+  height: 72rpx;
+  border-radius: 8rpx;
+  border: 1rpx solid #e5e7eb;
+  padding: 10rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.swatch-bar {
+  width: 34rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+}
+
+.swatch-line {
+  width: 100%;
+  height: 6rpx;
+  border-radius: 3rpx;
+  opacity: 0.7;
+}
+
+.swatch-line.short {
+  width: 66%;
+  opacity: 0.45;
+}
+
+.theme-name {
+  font-size: 22rpx;
+  color: #374151;
+  margin-top: 8rpx;
+}
+
+.last-result-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  background: #f8fafc;
+}
+
+.last-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.last-name {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.last-meta {
+  font-size: 22rpx;
+  color: #6b7280;
+  margin-top: 4rpx;
+}
+
+.last-actions {
+  display: flex;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.emerald-txt {
+  color: #047857;
+  background: #ecfdf5;
+}
+
+.offscreen-canvas {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 680px;
+  height: 900px;
+  pointer-events: none;
+}
+
+.bottom-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 16rpx;
+  padding: 16rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.96);
+  border-top: 1rpx solid rgba(15, 23, 42, 0.08);
+  z-index: 20;
+}
+
+.dock-btn-sub {
+  flex: 0 0 34%;
+  margin: 0;
+}
+
+.dock-btn-main {
+  flex: 1;
+  margin: 0;
+}
