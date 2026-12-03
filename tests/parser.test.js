@@ -16,7 +16,7 @@ const golden = require('./fixtures/parser-golden.json');
 const FIXED_DATE = new Date(2026, 10, 27, 14, 35);
 
 module.exports = function registerParserTests(test) {
-  test('desktop and PWA parsers match golden filename, dialogue, and table fixtures', () => {
+  test('桌面端与 PWA 命名、对话切分及表格解析保持一致', () => {
     for (const c of golden.filenameCases) {
       assert.strictEqual(buildSmartFilename(c.input, c.ext, FIXED_DATE).fileName, c.expectedFileName);
       assert.strictEqual(pwaParser.buildSmartFilename(c.input, c.ext, FIXED_DATE).fileName, c.expectedFileName);
@@ -38,7 +38,7 @@ module.exports = function registerParserTests(test) {
     assert.strictEqual(pTsvBlocks.find((b) => b.type === 'table').headers[0], '姓名');
   });
 
-  test('fenced code blocks parse info strings without misclassifying inline triple backticks', () => {
+  test('代码围栏带参数解析正常，且不误判行首三反引号行内代码', () => {
     const { input, expectedLang, expectedBody } = golden.codeFenceInfoCase;
     const desktopHtml = renderMarkdownBlocks(input);
     assert(desktopHtml.includes(`<div class="code-lang">${expectedLang}</div>`));
@@ -65,7 +65,7 @@ module.exports = function registerParserTests(test) {
     assert.strictEqual(pwaParser.detectDialogueTurns(dialogueWithInline).length, 2);
   });
 
-  test('filename patterns and custom filenames strip illegal chars and Windows reserved names', () => {
+  test('文件命名模板过滤非法路径字符与 Windows 保留设备名', () => {
     assert.strictEqual(extractTitle('CON'), '长文文档');
     assert.strictEqual(extractTitle('   \n---\n   '), '长文文档');
     assert.strictEqual(sanitizeCustomFilename('  2026_总结:终稿.pdf '), '2026_总结 终稿');
@@ -85,7 +85,7 @@ module.exports = function registerParserTests(test) {
     assert.strictEqual(byPrefix.fileName, '秒贴_项目纪要_1127_1435.html');
   });
 
-  test('markdown renderer escapes script tags and formats tables, tasks, highlights, and footnotes', () => {
+  test('Markdown 转义脚本标签并支持表格、待办、高亮与脚注', () => {
     const raw = '# 标题\n\n包含 **加粗** 和 `<script>alert(1)</script>`\n\n```js\nconst x = 1 < 2;\n```';
     const docHtml = buildTextDocumentHtml(raw, { pdfStyle: 'mobile', detectDialogue: true, createdAt: FIXED_DATE });
     assert(!docHtml.includes('<script>alert(1)</script>'));
@@ -121,7 +121,7 @@ module.exports = function registerParserTests(test) {
     assert(extHtml.includes('这是离线脚注说明。'));
   });
 
-  test('offline formula parser handles nested fractions, \\ce{} chemical notation, and pipes inside math cells', () => {
+  test('离线公式支持嵌套分式、\\ce{} 化学式与表内绝对值竖线', () => {
     const chemMd = [
       '$$\\Delta\\Delta G^\\ddagger = -RT \\ln\\left(\\frac{k_R}{k_S}\\right)$$',
       '$$\\frac{\\Delta G^{\\ddagger}}{RT} \\quad \\ce{Fe^3+ + 3OH- -> Fe(OH)3}$$',
@@ -142,7 +142,7 @@ module.exports = function registerParserTests(test) {
     assert(html.includes('<td><span class="math-inline">|ΔΔ G|</span></td>') || html.includes('|ΔΔ'));
   });
 
-  test('content analyzer classifies empty input, chat turns, and structured markdown', () => {
+  test('内容统计区分空文本、多轮对话与普通 Markdown 长文', () => {
     const empty = analyzeContent({ text: '   ' });
     assert.strictEqual(empty.isEmpty, true);
     assert.strictEqual(empty.estimatedPages, 0);

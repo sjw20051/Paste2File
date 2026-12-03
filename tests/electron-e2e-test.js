@@ -78,43 +78,43 @@ app.whenReady().then(async () => {
     );
 
     for (const item of [dialoguePdf, richPdf, imgPdf, landscapePdf]) {
-      assert(fs.existsSync(item.filePath), `PDF missing: ${item.filePath}`);
+      assert(fs.existsSync(item.filePath), `缺少 PDF 文件: ${item.filePath}`);
       const buf = fs.readFileSync(item.filePath);
-      assert(buf.slice(0, 5).toString('ascii') === '%PDF-', 'Invalid PDF header');
-      assert(buf.length > 5000, `PDF unexpectedly tiny: ${buf.length} bytes`);
-      console.log(`Generated [${item.mode}] PDF: ${item.fileName} (${buf.length} bytes)`);
+      assert(buf.subarray(0, 5).toString('ascii') === '%PDF-', 'PDF 文件头不合法');
+      assert(buf.length > 5000, `PDF 体积异常偏小: ${buf.length} bytes`);
+      console.log(`已生成 [${item.mode}] PDF: ${item.fileName} (${buf.length} bytes)`);
     }
 
-    assert(fs.existsSync(wordDocx.filePath), 'DOCX missing');
+    assert(fs.existsSync(wordDocx.filePath), '缺少 DOCX 文件');
     const docxBuf = fs.readFileSync(wordDocx.filePath);
-    assert(docxBuf[0] === 0x50 && docxBuf[1] === 0x4b, 'Invalid DOCX zip header');
-    console.log(`Generated [${wordDocx.mode}] DOCX: ${wordDocx.fileName} (${docxBuf.length} bytes)`);
+    assert(docxBuf[0] === 0x50 && docxBuf[1] === 0x4b, 'DOCX ZIP 文件头不合法');
+    console.log(`已生成 [${wordDocx.mode}] DOCX: ${wordDocx.fileName} (${docxBuf.length} bytes)`);
 
-    assert(fs.existsSync(longPng.filePath), 'PNG missing');
-    assert.strictEqual(longPng.fileName, '自定义长图测试.png', 'Custom PNG filename mismatch');
+    assert(fs.existsSync(longPng.filePath), '缺少 PNG 文件');
+    assert.strictEqual(longPng.fileName, '自定义长图测试.png', '自定义 PNG 文件名不符');
     const pngBuf = fs.readFileSync(longPng.filePath);
     assert(
-      pngBuf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
-      'Invalid PNG header'
+      pngBuf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+      'PNG 文件头不合法'
     );
     const pngW = pngBuf.readUInt32BE(16);
     const pngH = pngBuf.readUInt32BE(20);
-    assert(pngW >= 500 && pngH >= 300, `Unexpected PNG size: ${pngW}x${pngH}`);
-    console.log(`Generated [${longPng.mode}] PNG: ${longPng.fileName} (${pngW}x${pngH}, ${pngBuf.length} bytes)`);
+    assert(pngW >= 500 && pngH >= 300, `PNG 尺寸异常: ${pngW}x${pngH}`);
+    console.log(`已生成 [${longPng.mode}] PNG: ${longPng.fileName} (${pngW}x${pngH}, ${pngBuf.length} bytes)`);
 
     if (process.platform === 'darwin') {
       const clipRes = await copyFileToClipboard(richPdf.filePath);
       assert.strictEqual(clipRes.copied, true);
       const info = await inspectMacPasteboard();
       assert(info.filePaths.some((p) => fs.realpathSync(p) === fs.realpathSync(richPdf.filePath)));
-      console.log('Verified macOS pasteboard holds generated PDF:', richPdf.fileName);
+      console.log('已验证 macOS 剪贴板包含生成文件:', richPdf.fileName);
     }
 
-    console.log('Electron E2E test PASSED!');
+    console.log('Electron 端到端测试通过！');
     fs.rmSync(outDir, { recursive: true, force: true });
     app.exit(0);
   } catch (err) {
-    console.error('Electron E2E test FAILED:', err);
+    console.error('Electron 端到端测试失败:', err);
     fs.rmSync(outDir, { recursive: true, force: true });
     app.exit(1);
   }

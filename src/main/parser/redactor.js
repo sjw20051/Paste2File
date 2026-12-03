@@ -14,7 +14,7 @@ function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Check Luhn checksum on 16-19 digit sequences so order/tracking IDs aren't masked as bank cards
+// 16~19 位数字加验 Luhn 校验位，避免把订单号/运单号误伤成银行卡
 function isValidLuhn(digits) {
   if (!/^\d{16,19}$/.test(digits)) return false;
   let sum = 0;
@@ -48,7 +48,7 @@ function parseCustomTerms(rawTerms) {
       entries.push({ from: line, to: '•••' });
     }
   }
-  // Longer phrases first to avoid partial prefix masking
+  // 长词优先匹配，防短前缀截胡
   return entries.sort((a, b) => b.from.length - a.from.length);
 }
 
@@ -162,7 +162,7 @@ function redactText(text, options = {}) {
   return { text: redacted, ...summarizeHits(counts) };
 }
 
-// Mask text nodes only so tag attributes and base64 image URIs stay intact
+// 只脱敏文本节点，不动标签属性和 base64 图片串
 function redactHtml(html, options = {}) {
   const source = String(html || '');
   if (!source) return { html: '', hitCount: 0, counts: {}, summaryText: '未检测到敏感信息' };

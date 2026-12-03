@@ -33,7 +33,7 @@ func writeFileToPasteboard(path: String) -> Bool {
     return pasteboard.writeObjects([url as NSURL])
 }
 
-// Wait for hotkey modifiers (Shift/Option/Ctrl) to release before posting Cmd+V
+// 等热键修饰键（Shift/Option/Ctrl）松开后再发 Cmd+V，避免按键串味
 func waitUntilModifiersReleased(timeoutMs: Int = 550) {
     let start = DispatchTime.now()
     let limitNs = UInt64(timeoutMs) * 1_000_000

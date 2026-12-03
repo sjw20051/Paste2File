@@ -226,7 +226,7 @@ const LINE_HEIGHT_OPTIONS = Object.freeze([
   { value: 'relaxed', label: '宽松 (1.95)', mobile: '1.96', a4: '1.90' }
 ]);
 
-// Margins in inches for printToPDF
+// printToPDF 页边距（英寸）
 const PDF_MARGIN_PRESETS = Object.freeze({
   narrow: {
     mobile: { top: 0.24, bottom: 0.36, left: 0.22, right: 0.22 },

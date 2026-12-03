@@ -1,5 +1,4 @@
-// Generate printable source-code identification pages (front 30 + back 30 @ 50 lines/page)
-// and registration reference notes for Chinese Software Copyright (软著) filing.
+// 生成软著源程序鉴别材料（前 30 页 + 后 30 页，每页 50 行）与登记说明参考
 
 const fs = require('fs');
 const path = require('path');
@@ -61,10 +60,10 @@ function escapeHtml(str) {
 }
 
 function fileMarkerComment(relPath) {
-  if (relPath.endsWith('.html')) return `<!-- File: ${relPath} -->`;
-  if (relPath.endsWith('.css')) return `/* File: ${relPath} */`;
-  if (relPath.endsWith('.ps1')) return `# File: ${relPath}`;
-  return `// File: ${relPath}`;
+  if (relPath.endsWith('.html')) return `<!-- 文件: ${relPath} -->`;
+  if (relPath.endsWith('.css')) return `/* 文件: ${relPath} */`;
+  if (relPath.endsWith('.ps1')) return `# 文件: ${relPath}`;
+  return `// 文件: ${relPath}`;
 }
 
 function collectCleanedSourceLines() {
@@ -262,11 +261,11 @@ function main() {
     'utf8'
   );
 
-  console.log(`Generated copyright materials in: ${OUT_DIR}`);
-  console.log(`- Total effective source lines: ${allLines.length} (${pagination.totalSourcePages} pages @ ${LINES_PER_PAGE} lines/page)`);
-  console.log(`- Exported source pages: ${pagination.selectedPages.length} (${pagination.mode})`);
-  console.log(`- Source HTML (print to PDF): ${htmlOut}`);
-  console.log(`- Registration & Manual Guide: ${mdOut}`);
+  console.log(`已生成软著材料目录：${OUT_DIR}`);
+  console.log(`- 有效源码总行数：${allLines.length}（共 ${pagination.totalSourcePages} 页，每页 ${LINES_PER_PAGE} 行）`);
+  console.log(`- 导出源程序页数：${pagination.selectedPages.length}（${pagination.mode}）`);
+  console.log(`- 源程序鉴别材料 HTML：${htmlOut}`);
+  console.log(`- 登记参数与说明书大纲：${mdOut}`);
 }
 
 main();

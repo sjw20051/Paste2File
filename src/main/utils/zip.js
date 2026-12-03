@@ -4,9 +4,9 @@ const DEFAULT_MAX_EXTRACT_BYTES = 20 * 1024 * 1024;
 
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i += 1) {
+  for (let i = 0; i < 256; i++) {
     let c = i;
-    for (let k = 0; k < 8; k += 1) {
+    for (let k = 0; k < 8; k++) {
       c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
     }
     table[i] = c >>> 0;
@@ -16,13 +16,13 @@ const CRC32_TABLE = (() => {
 
 function crc32(buffer) {
   let c = 0xffffffff;
-  for (let i = 0; i < buffer.length; i += 1) {
+  for (let i = 0; i < buffer.length; i++) {
     c = CRC32_TABLE[(c ^ buffer[i]) & 0xff] ^ (c >>> 8);
   }
   return (c ^ 0xffffffff) >>> 0;
 }
 
-// 按 PKWARE 规范用 Deflate 将内存条目打包为 ZIP Buffer
+// 按 PKWARE 规范用 Deflate 打包内存条目
 function buildZipBuffer(entries) {
   const localParts = [];
   const centralParts = [];
@@ -37,15 +37,12 @@ function buildZipBuffer(entries) {
     const localHeader = Buffer.alloc(30);
     localHeader.writeUInt32LE(0x04034b50, 0);
     localHeader.writeUInt16LE(20, 4);
-    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
+    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 文件名标记
     localHeader.writeUInt16LE(8, 8);      // Deflate
-    localHeader.writeUInt16LE(0, 10);
-    localHeader.writeUInt16LE(0, 12);
     localHeader.writeUInt32LE(checksum, 14);
     localHeader.writeUInt32LE(compressed.length, 18);
     localHeader.writeUInt32LE(dataBuf.length, 22);
     localHeader.writeUInt16LE(nameBuf.length, 26);
-    localHeader.writeUInt16LE(0, 28);
 
     localParts.push(localHeader, nameBuf, compressed);
 
@@ -55,17 +52,10 @@ function buildZipBuffer(entries) {
     centralHeader.writeUInt16LE(20, 6);
     centralHeader.writeUInt16LE(0x0800, 8);
     centralHeader.writeUInt16LE(8, 10);
-    centralHeader.writeUInt16LE(0, 12);
-    centralHeader.writeUInt16LE(0, 14);
     centralHeader.writeUInt32LE(checksum, 16);
     centralHeader.writeUInt32LE(compressed.length, 20);
     centralHeader.writeUInt32LE(dataBuf.length, 24);
     centralHeader.writeUInt16LE(nameBuf.length, 28);
-    centralHeader.writeUInt16LE(0, 30);
-    centralHeader.writeUInt16LE(0, 32);
-    centralHeader.writeUInt16LE(0, 34);
-    centralHeader.writeUInt16LE(0, 36);
-    centralHeader.writeUInt32LE(0, 38);
     centralHeader.writeUInt32LE(offset, 42);
 
     centralParts.push(centralHeader, nameBuf);
@@ -75,18 +65,15 @@ function buildZipBuffer(entries) {
   const centralDir = Buffer.concat(centralParts);
   const eocd = Buffer.alloc(22);
   eocd.writeUInt32LE(0x06054b50, 0);
-  eocd.writeUInt16LE(0, 4);
-  eocd.writeUInt16LE(0, 6);
   eocd.writeUInt16LE(entries.length, 8);
   eocd.writeUInt16LE(entries.length, 10);
   eocd.writeUInt32LE(centralDir.length, 12);
   eocd.writeUInt32LE(offset, 16);
-  eocd.writeUInt16LE(0, 20);
 
   return Buffer.concat([...localParts, centralDir, eocd]);
 }
 
-// 从 ZIP Buffer 的 Central Directory 提取指定条目（支持 Store/Deflate，限制解压上限防 ZIP 炸弹）
+// 从 Central Directory 反查条目，兼容带 Data Descriptor 的 Word/WPS 文档并限制解压体积
 function extractZipEntry(buffer, targetName, options = {}) {
   const maxOutputLength = Number(options.maxOutputLength) || DEFAULT_MAX_EXTRACT_BYTES;
   if (!Buffer.isBuffer(buffer) || buffer.length < 22) {
@@ -94,8 +81,8 @@ function extractZipEntry(buffer, targetName, options = {}) {
   }
 
   let eocdOffset = -1;
-  const searchStart = Math.max(0, buffer.length - 65557);
-  for (let i = buffer.length - 22; i >= searchStart; i -= 1) {
+  const searchFloor = Math.max(0, buffer.length - 65557);
+  for (let i = buffer.length - 22; i >= searchFloor; i--) {
     if (buffer.readUInt32LE(i) === 0x06054b50) {
       eocdOffset = i;
       break;
@@ -105,10 +92,10 @@ function extractZipEntry(buffer, targetName, options = {}) {
     throw new Error('无法定位 .docx 归档目录，文件可能已损坏');
   }
 
-  const centralDirSize = buffer.readUInt32LE(eocdOffset + 12);
-  const centralDirOffset = buffer.readUInt32LE(eocdOffset + 16);
-  let pos = centralDirOffset;
-  const end = Math.min(buffer.length, centralDirOffset + centralDirSize);
+  const centralSize = buffer.readUInt32LE(eocdOffset + 12);
+  const centralOffset = buffer.readUInt32LE(eocdOffset + 16);
+  const end = Math.min(buffer.length, centralOffset + centralSize);
+  let pos = centralOffset;
 
   while (pos + 46 <= end && buffer.readUInt32LE(pos) === 0x02014b50) {
     const method = buffer.readUInt16LE(pos + 10);
@@ -117,23 +104,23 @@ function extractZipEntry(buffer, targetName, options = {}) {
     const nameLen = buffer.readUInt16LE(pos + 28);
     const extraLen = buffer.readUInt16LE(pos + 30);
     const commentLen = buffer.readUInt16LE(pos + 32);
-    const localHeaderOffset = buffer.readUInt32LE(pos + 42);
-    const name = buffer.slice(pos + 46, pos + 46 + nameLen).toString('utf8');
+    const localOffset = buffer.readUInt32LE(pos + 42);
+    const name = buffer.subarray(pos + 46, pos + 46 + nameLen).toString('utf8');
 
     if (name === targetName) {
       if (uncompSize > maxOutputLength) {
         throw new Error('文档内部条目体积超出安全上限');
       }
-      if (localHeaderOffset + 30 > buffer.length || buffer.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
+      if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) {
         throw new Error('Word 内部条目偏移异常');
       }
-      const lNameLen = buffer.readUInt16LE(localHeaderOffset + 26);
-      const lExtraLen = buffer.readUInt16LE(localHeaderOffset + 28);
-      const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+      const lNameLen = buffer.readUInt16LE(localOffset + 26);
+      const lExtraLen = buffer.readUInt16LE(localOffset + 28);
+      const dataStart = localOffset + 30 + lNameLen + lExtraLen;
       if (dataStart + compSize > buffer.length) {
         throw new Error('Word 内部条目数据不完整');
       }
-      const rawSlice = buffer.slice(dataStart, dataStart + compSize);
+      const rawSlice = buffer.subarray(dataStart, dataStart + compSize);
       if (method === 0) {
         if (rawSlice.length > maxOutputLength) throw new Error('文档内部条目体积超出安全上限');
         return rawSlice.toString('utf8');

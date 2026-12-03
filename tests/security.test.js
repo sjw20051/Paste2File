@@ -26,7 +26,7 @@ const { withTempDir } = require('./harness');
 const FIXED_DATE = new Date(2026, 10, 27, 14, 35);
 
 module.exports = function registerSecurityTests(test) {
-  test('rich HTML sanitizer strips scripts/handlers while keeping table spans and safe images', () => {
+  test('富文本净化剥离脚本与事件回调，保留单元格合并与合法图片', () => {
     const dirty = '<div><script>alert(1)</script><table style="width:2000px"><tr><th colspan="2" align="center" style="text-align:right" onclick="evil()">汇总</th></tr><tr><td><img src="data:image/png;base64,AAAA" onerror="evil()" /><img src="javascript:alert(1)" /></td><td>100</td></tr></table></div>';
     assert.strictEqual(shouldUseRichHtml(dirty, '汇总 100'), true);
     assert.strictEqual(shouldUseRichHtml('<span>我：你好\n助手：你好</span>', '我：你好\n助手：你好'), false);
@@ -73,7 +73,7 @@ module.exports = function registerSecurityTests(test) {
     assert(!textWithImg.includes('javascript:evil'));
   });
 
-  test('edited document HTML sanitizer preserves layout classes and converts inline highlight spans', () => {
+  test('成稿精修 HTML 净化保留内部排版类名并转换行内高亮标签', () => {
     const dirtyEdited = '<div class="doc-body" contenteditable="true"><p>修改后正文 <span style="background-color:#fef08a">重点高亮</span></p><script>alert(1)</script><img src="data:image/png;base64,AAAA" onerror="evil()" /></div>';
     const cleanEdited = sanitizeEditedDocumentHtml(dirtyEdited);
     assert(cleanEdited.includes('class="doc-body"'));
@@ -83,7 +83,7 @@ module.exports = function registerSecurityTests(test) {
     assert(!cleanEdited.includes('onerror'));
   });
 
-  test('image inliner blocks private IPv4/IPv6/NAT64 SSRF and verifies file magic bytes', async () => {
+  test('图片内联拦截私网 IPv4/IPv6/NAT64 地址并校验文件魔数', async () => {
     const manyDataImgs = Array.from({ length: 24 }, (_, idx) => `<img src="data:image/png;base64,IMG${idx}" />`).join('');
     const preserved = await inlineExternalImages(manyDataImgs);
     assert.strictEqual((preserved.match(/data:image\/png;base64,IMG/g) || []).length, 24);
@@ -94,7 +94,7 @@ module.exports = function registerSecurityTests(test) {
       '::1', '0:0:0:0:0:0:0:1', '0000::1', '::ffff:127.0.0.1',
       '::ffff:7f00:1', '64:ff9b::127.0.0.1', 'fc00::1', 'fe80::1', '2001:db8::1'
     ]) {
-      assert.strictEqual(isPrivateIp(addr), true, `expected private IP: ${addr}`);
+      assert.strictEqual(isPrivateIp(addr), true, `应识别为私网地址: ${addr}`);
     }
     assert.strictEqual(isPrivateIp('8.8.8.8'), false);
     assert.strictEqual(isPrivateIp('2606:4700:4700::1111'), false);
@@ -122,7 +122,7 @@ module.exports = function registerSecurityTests(test) {
     });
   });
 
-  test('IPC file guard rejects paths outside outputDir, subdirectories, and symlink escapes', async () => {
+  test('IPC 目录边界检查拒绝越界路径、子目录与符号链接逃逸', async () => {
     await withTempDir('paste2file-ipc-', async (tmpRoot) => {
       const outputDir = path.join(tmpRoot, 'generated');
       const tmpSubDir = path.join(outputDir, '.tmp');
@@ -148,7 +148,7 @@ module.exports = function registerSecurityTests(test) {
     });
   });
 
-  test('redactor masks PII, preserves HTML attributes, and validates Luhn on bank card numbers', () => {
+  test('脱敏规则支持自定义词表与 HTML 文本节点隔离，并按 Luhn 校验银行卡', () => {
     const sample = '电话 13812345678，身份证 620102199901011234，邮箱 testuser@demo.cn，密钥 sk-abc1234567890defghij，代号 内部项目X';
     const res = redactText(sample, {
       redactRules: { phone: true, idCard: true, email: true, secretKey: true, bankCard: true, ipv4: false },
@@ -184,7 +184,7 @@ module.exports = function registerSecurityTests(test) {
     assert(!preview.includes('极光核心'));
   });
 
-  test('ZIP reader enforces maxOutputLength against spoofed or oversized entries', () => {
+  test('ZIP 解包校验解压上限，拦截伪造头部的超限条目', () => {
     const { buildZipBuffer, extractZipEntry } = require('../src/main/utils/zip');
     const payload = 'A'.repeat(4096);
     const zipBuf = buildZipBuffer([{ name: 'word/document.xml', data: payload }]);

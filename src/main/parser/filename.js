@@ -82,7 +82,7 @@ function sanitizeDisplayTitle(rawLine) {
       .trim()
   );
 
-  // Plain paragraphs without `#` shouldn't pull a multi-sentence block into the document title
+  // 非 `#` 显式标题且过长时，只截首句当标题
   if (!explicitHeading && cleaned.length > 34) {
     const firstSentence = cleaned.match(/^(.{6,48}?)[。！？!?](?:\s|$|.)/);
     if (firstSentence && firstSentence[1]) {
@@ -118,7 +118,7 @@ function extractDisplayTitle(text, fallback = '长文文档') {
   return pickFirstCandidateLine(text, sanitizeDisplayTitle, fallback);
 }
 
-// Drop leading `# Heading` if it already matches the rendered document header title
+// 正文首行 `# 标题` 与页眉大标题重名时去重
 function stripLeadingMatchingHeading(markdownText, displayTitle) {
   const normalized = String(markdownText || '').replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
@@ -194,7 +194,7 @@ function buildConfiguredFilename(text, ext, options = {}, now = new Date(), fall
 
 function formatTxtContent(text) {
   const normalized = String(text || '').replace(/\r\n?/g, '\n');
-  // Prepend UTF-8 BOM + CRLF so legacy Windows Notepad doesn't misread CJK as GBK
+  // 补 UTF-8 BOM + CRLF，防旧版记事本按 GBK 读乱码
   return `\uFEFF${normalized.replace(/\n/g, '\r\n')}`;
 }
 

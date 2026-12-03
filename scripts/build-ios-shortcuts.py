@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and sign Apple Shortcuts (.shortcut) for Paste2File iOS."""
+# 生成并签名 iOS 快捷指令包（.shortcut）
 
 import os
 import plistlib
@@ -15,11 +15,8 @@ def uid() -> str:
     return str(uuid.uuid4()).upper()
 
 
+# 组装 WFTextTokenString，把 {{KEY}} 替换为快捷指令变量占位符 \uFFFC
 def token_str(template: str, refs: dict) -> dict:
-    """Build a WFTextTokenString dictionary.
-
-    template uses placeholders like {{KEY}}; refs maps KEY -> attachment dict.
-    """
     out = ""
     attachments = {}
     idx = 0
@@ -137,7 +134,7 @@ def build_pdf_shortcut_plist() -> dict:
             "WFWorkflowActionIdentifier": "is.workflow.actions.conditional",
             "WFWorkflowActionParameters": {
                 "GroupingIdentifier": g_if,
-                "WFCondition": 100,  # Has Any Value
+                "WFCondition": 100,  # 非空判断
                 "WFControlFlowMode": 0,
                 "WFInput": {
                     "Type": "Variable",
@@ -357,8 +354,8 @@ def build_txt_shortcut_plist() -> dict:
     }
 
 
+# 直接调系统原生「制作 PDF」，保留富文本表格与图片
 def build_rich_pdf_shortcut_plist() -> dict:
-    """Direct native Apple Make PDF shortcut: preserves rich HTML tables, styled notes & images."""
     u_clip = uid()
     u_date_stamp = uid()
     u_pdf = uid()
@@ -466,7 +463,7 @@ def write_and_sign(plist_data: dict, name: str):
         check=True,
     )
     os.remove(unsigned_path)
-    print(f"Signed Apple Shortcut: {signed_path} ({os.path.getsize(signed_path)} bytes)")
+    print(f"已签名快捷指令: {signed_path} ({os.path.getsize(signed_path)} bytes)")
 
 
 if __name__ == "__main__":

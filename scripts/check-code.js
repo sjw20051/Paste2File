@@ -24,4 +24,4 @@ for (const file of files) {
   execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
 }
 
-console.log(`Syntax check passed for ${files.length} JS files.`);
+console.log(`语法检查通过（共 ${files.length} 个 JS 文件）。`);

@@ -14,11 +14,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Translucent zero-friction activity invoked from:
- * 1) Android text-selection menu (ACTION_PROCESS_TEXT -> "转文件发微信")
- * 2) Notification shade Quick Settings Tile ("长文转文件")
- */
+// 透明中转页：承接系统选中文本菜单（ACTION_PROCESS_TEXT）与通知栏快捷磁贴
 class QuickConvertActivity : AppCompatActivity() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

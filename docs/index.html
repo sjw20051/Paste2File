@@ -26,28 +26,28 @@
     </header>
 
     <div id="wechatBrowserTip" class="alert hidden">
-      <strong>提示：</strong>你当前在微信自带浏览器里打开，微信会限制网页直接调用系统分享。请点右上角 <code>···</code> → 选择 <b>「在默认浏览器打开」</b>（Safari / Chrome），即可一键转文件分享回微信，还能添加到桌面像 App 一样使用！
+      <strong>提示：</strong>当前在微信内置浏览器打开，无法直接唤起系统文件分享。请点右上角 <code>···</code> 选择 <b>「在默认浏览器打开」</b>（Safari / Chrome），即可正常转档分享，也能添加到主屏幕离线使用。
     </div>
 
-    <!-- One-tap primary action -->
     <section class="card quick-card">
       <button id="btnPasteAndShare" class="btn btn-primary btn-lg btn-block">
-        📋 粘贴剪贴板并一键转文件发微信
+        <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+        <span>粘贴剪贴板并一键转文件发微信</span>
       </button>
-      <p class="quick-hint">复制完长文字后点这里，系统会自动打包成文件并弹出微信好友列表</p>
+      <p class="quick-hint">复制长文后点击此处，本地打包成文件后直接调起系统分享菜单</p>
 
       <div class="controls-grid">
         <div class="control-group">
           <label class="control-label">文件格式</label>
           <div class="segmented" id="formatSeg">
-            <button type="button" class="seg-btn active" data-value="pdf">精美 PDF</button>
-            <button type="button" class="seg-btn" data-value="txt">极简 TXT</button>
+            <button type="button" class="seg-btn active" data-value="pdf">阅读版 PDF</button>
+            <button type="button" class="seg-btn" data-value="txt">纯文本 TXT</button>
           </div>
         </div>
         <div class="control-group" id="pdfStyleGroup">
           <label class="control-label">PDF 排版</label>
           <div class="segmented" id="styleSeg">
-            <button type="button" class="seg-btn active" data-value="mobile">手机易读版</button>
+            <button type="button" class="seg-btn active" data-value="mobile">手机窄版</button>
             <button type="button" class="seg-btn" data-value="a4">标准 A4</button>
           </div>
         </div>
@@ -59,7 +59,6 @@
       </label>
     </section>
 
-    <!-- Text input & preview -->
     <section class="card">
       <div class="card-head">
         <h2>粘贴文字、表格或图片</h2>
@@ -70,7 +69,7 @@
       </div>
 
       <div id="richBadge" class="rich-badge hidden">
-        <span id="richBadgeText">✨ 已识别富文本表格，生成 PDF 时自动保留</span>
+        <span id="richBadgeText">已识别富文本表格，导出 PDF 时自动保留</span>
         <button type="button" id="btnClearRich" class="link-btn">改用纯文字</button>
       </div>
 
@@ -83,7 +82,8 @@
 
       <div class="image-picker-row">
         <label class="btn btn-ghost btn-sm img-pick-label" for="imgFileInput">
-          🖼️ 添加图片 / 截图合成 PDF
+          <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+          <span>添加图片 / 截图合成 PDF</span>
         </label>
         <input id="imgFileInput" type="file" accept="image/*" multiple class="hidden" />
         <span id="imgCountText" class="muted"></span>
@@ -92,19 +92,25 @@
 
       <div class="meta-bar">
         <span id="charCount">0 字</span>
-        <span id="fileNamePreview" class="filename-preview">将自动智能起名</span>
+        <span id="fileNamePreview" class="filename-preview">自动按首行命名</span>
       </div>
 
       <div class="action-row">
-        <button type="button" id="btnShare" class="btn btn-primary">📤 生成并分享到微信</button>
-        <button type="button" id="btnDownload" class="btn btn-secondary">⬇️ 保存到本地</button>
+        <button type="button" id="btnShare" class="btn btn-primary">
+          <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          <span>生成并分享到微信</span>
+        </button>
+        <button type="button" id="btnDownload" class="btn btn-secondary">
+          <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>保存到本地</span>
+        </button>
       </div>
       <button type="button" id="btnPreview" class="btn btn-ghost btn-block preview-btn">
-        👁️ 生成并预览排版效果
+        <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>生成并预览排版效果</span>
       </button>
     </section>
 
-    <!-- Preview section -->
     <section id="previewCard" class="card hidden">
       <div class="card-head">
         <div>
@@ -116,13 +122,12 @@
       <div id="previewImages" class="preview-pages"></div>
     </section>
 
-    <!-- Multi-platform install links -->
     <section class="card info-card">
-      <h2>更多端 &amp; 更顺手的触发方式</h2>
+      <h2>多端使用与快捷入口</h2>
       <ul class="tips-list">
-        <li><b>添加到手机桌面</b>：iPhone 用 Safari 点底部分享 →「添加到主屏幕」；安卓用 Chrome 点菜单 →「添加到主屏幕」，断网离线也能秒开。</li>
-        <li><b>iPhone 轻点背面两下极速触发</b>：无需打开网页！前往仓库查看 <a href="https://github.com/sjw20051/Paste2File/tree/main/mobile/ios-shortcut" target="_blank" rel="noopener">iPhone 快捷指令一键包</a>。</li>
-        <li><b>安卓原生 App / Mac &amp; Windows 电脑版</b>：前往 <a href="https://github.com/sjw20051/Paste2File/releases" target="_blank" rel="noopener">GitHub Releases 下载页面</a> 免费下载对应安装包。</li>
+        <li><b>添加到主屏幕</b>：iOS Safari 点底部分享菜单选「添加到主屏幕」，Android Chrome 点右上角菜单选「添加到主屏幕」，支持离线打开。</li>
+        <li><b>iPhone 背部轻点触发</b>：无需先开网页，可在仓库下载已签名的 <a href="https://github.com/sjw20051/Paste2File/tree/main/mobile/ios-shortcut" target="_blank" rel="noopener">iOS 快捷指令包</a>。</li>
+        <li><b>Android / macOS / Windows 客户端</b>：前往 <a href="https://github.com/sjw20051/Paste2File/releases" target="_blank" rel="noopener">GitHub Releases</a> 下载对应安装包。</li>
       </ul>
     </section>
 

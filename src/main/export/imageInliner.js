@@ -77,20 +77,20 @@ function isPrivateIp(address) {
   if (!g) return true;
 
   const zeroPrefix = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
-  // ::, ::1, and IPv4-compatible ::a.b.c.d
+  // 未指定 ::、环回 ::1 与 IPv4 兼容段 ::a.b.c.d
   if (zeroPrefix && g[5] === 0) {
     if (g[6] === 0 && (g[7] === 0 || g[7] === 1)) return true;
     return isPrivateIpv4(ipv4FromWords(g[6], g[7]));
   }
-  // IPv4-mapped ::ffff:a.b.c.d
+  // IPv4 映射段 ::ffff:a.b.c.d
   if (zeroPrefix && g[5] === 0xffff) {
     return isPrivateIpv4(ipv4FromWords(g[6], g[7]));
   }
-  // NAT64 64:ff9b::/96 and 64:ff9b:1::/48
+  // NAT64 转换段 64:ff9b::/96 与 64:ff9b:1::/48
   if (g[0] === 0x0064 && g[1] === 0xff9b && ((g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) || g[2] === 0x0001)) {
     return true;
   }
-  // ULA fc00::/7, link/site-local fe80::/10 & fec0::/10, multicast ff00::/8, doc 2001:db8::/32
+  // 私网 fc00::/7、链路/站点本地 fe80::/10 与 fec0::/10、组播 ff00::/8、文档保留 2001:db8::/32
   if ((g[0] & 0xfe00) === 0xfc00) return true;
   if ((g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0) return true;
   if ((g[0] & 0xff00) === 0xff00) return true;
@@ -246,7 +246,7 @@ function resolveImageSource(src) {
   return null;
 }
 
-// Offscreen print windows run with network/JS disabled, so external images are pre-inlined as Data URIs
+// 离屏打印窗口禁了网络和 JS，外链图片提前拉下来转成 Data URI
 async function inlineExternalImages(sanitizedHtml) {
   const imgTagRe = /<img\b[^>]*\bsrc="([^"]+)"[^>]*\/?>/gi;
   const matches = [...sanitizedHtml.matchAll(imgTagRe)];

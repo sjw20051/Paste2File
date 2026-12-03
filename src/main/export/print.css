@@ -141,7 +141,7 @@ body[data-doc-theme="technical"] .doc-badge {
   line-height: 1.5;
 }
 
-/* Preview-only outline when inline WYSIWYG editing is active */
+/* 预览窗直改模式下的虚线焦点框 */
 body.is-editing-doc [contenteditable="true"] {
   outline: 1.5px dashed rgba(95, 85, 245, 0.34);
   outline-offset: 4px;

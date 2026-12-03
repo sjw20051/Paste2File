@@ -200,7 +200,7 @@ async function renderHtmlToPng(html, filePath, options = {}) {
       return { stat, filePath, partCount: 1, extraFiles: [] };
     }
 
-    // Slice tall pages into chunks to stay below Chromium's max GPU texture height
+    // 超高页面分段截图，避开 Chromium GPU 纹理高度上限
     const partCount = Math.ceil(totalHeight / MAX_SINGLE_PNG_HEIGHT);
     const parsed = path.parse(filePath);
     const createdFiles = [];

@@ -167,7 +167,7 @@ function wrapPrintDocument({
   const finalTitle = overrides.customTitle || title;
   const metaMarkup = metaItems.map((item) => `<span>${escapeHtml(item)}</span>`).join('');
   const headerText = overrides.customHeader || String(options.headerText || '').trim();
-  // PDF exports render headerText through Chromium's printToPDF headerTemplate
+  // PDF 导出走 Chromium printToPDF 的 headerTemplate 绘页眉，正文不再重复输出
   const customHeaderHtml = headerText && !options.isPdfExport
     ? `<div class="doc-custom-header"><span>${escapeHtml(headerText)}</span><span>${escapeHtml(formattedTime)}</span></div>`
     : '';

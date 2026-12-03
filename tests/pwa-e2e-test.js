@@ -80,24 +80,24 @@ app.whenReady().then(async () => {
     const mobileBuf = Buffer.from(res.mobileBase64, 'base64');
     const richBuf = Buffer.from(res.richBase64, 'base64');
 
-    assert(mobileBuf.slice(0, 5).toString('ascii') === '%PDF-', 'PWA mobile PDF header invalid');
-    assert(richBuf.slice(0, 5).toString('ascii') === '%PDF-', 'PWA rich PDF header invalid');
-    assert(mobileBuf.length > 10000, 'PWA mobile PDF unexpectedly tiny');
-    assert(richBuf.length > 10000, 'PWA rich PDF unexpectedly tiny');
-    assert(res.stressPages >= 2 && res.stressPages < 20, 'Unexpected stress page count: ' + res.stressPages);
-    assert(res.stressBytes > 10000, 'PWA stress PDF unexpectedly tiny');
+    assert(mobileBuf.subarray(0, 5).toString('ascii') === '%PDF-', 'PWA 手机版 PDF 文件头不合法');
+    assert(richBuf.subarray(0, 5).toString('ascii') === '%PDF-', 'PWA 富文本 PDF 文件头不合法');
+    assert(mobileBuf.length > 10000, 'PWA 手机版 PDF 体积异常偏小');
+    assert(richBuf.length > 10000, 'PWA 富文本 PDF 体积异常偏小');
+    assert(res.stressPages >= 2 && res.stressPages < 20, 'PWA 跨页压测页数异常: ' + res.stressPages);
+    assert(res.stressBytes > 10000, 'PWA 压测 PDF 体积异常偏小');
 
     fs.writeFileSync(path.join(outDir, 'pwa-table-img.pdf'), mobileBuf);
     fs.writeFileSync(path.join(outDir, 'pwa-rich-html.pdf'), richBuf);
 
-    console.log(`PWA table+img PDF OK: ${res.mobileName} (${res.mobilePages} pages, ${mobileBuf.length} bytes)`);
-    console.log(`PWA rich HTML PDF OK: ${res.richName} (${res.richPages} pages, ${richBuf.length} bytes)`);
-    console.log(`PWA stress table+fence PDF OK: (${res.stressPages} pages, ${res.stressBytes} bytes)`);
-    console.log('PWA E2E test PASSED!');
+    console.log(`PWA 表格+图片 PDF 正常: ${res.mobileName} (${res.mobilePages} 页, ${mobileBuf.length} bytes)`);
+    console.log(`PWA 富文本 PDF 正常: ${res.richName} (${res.richPages} 页, ${richBuf.length} bytes)`);
+    console.log(`PWA 跨页表格+代码块 PDF 正常: (${res.stressPages} 页, ${res.stressBytes} bytes)`);
+    console.log('PWA 端到端测试通过！');
     fs.rmSync(outDir, { recursive: true, force: true });
     app.exit(0);
   } catch (err) {
-    console.error('PWA E2E test FAILED:', err);
+    console.error('PWA 端到端测试失败:', err);
     fs.rmSync(outDir, { recursive: true, force: true });
     app.exit(1);
   } finally {

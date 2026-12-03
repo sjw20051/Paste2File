@@ -294,6 +294,10 @@ html, body {
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border: 1px solid transparent;
   border-radius: 10px;
   padding: 11px 14px;
@@ -302,6 +306,12 @@ html, body {
   cursor: pointer;
   font-family: inherit;
   transition: transform 0.06s, opacity 0.15s;
+}
+
+.btn-ico {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 
 .btn:active {

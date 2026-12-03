@@ -389,7 +389,7 @@ async function runPreviewNow() {
     if (editedDocumentHtml) els.detectedModeBadge.textContent = '精修成稿';
     els.livePreviewFrame.srcdoc = res.html || '';
   } catch (err) {
-    console.warn('[preview] render failed:', err);
+    console.warn('[preview] 预览渲染失败:', err);
   }
 }
 

@@ -82,7 +82,7 @@ function detectDialogueTurns(text) {
 
   if (current) turns.push(current);
 
-  // Require at least two explicit turns so ordinary colons in prose don't trigger chat layout
+  // 至少命中两轮发言才走聊天气泡，避免正文冒号误判
   if (turns.filter((t) => t.speaker).length < 2) {
     return null;
   }

@@ -342,7 +342,7 @@ object FileExporter {
                 else -> "长文阅读"
             }
 
-            // Draw Header Card
+            // 绘制页头信息卡
             val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#111827")
                 textSize = if (isMobile) 16f else 18f
@@ -621,7 +621,7 @@ object FileExporter {
                 drawBlocks(defaultBlocks, null, null, null)
             }
 
-            // Draw attached / shared images cleanly without slicing
+            // 附带图片按单页可用高度等比缩放，整张落页不裁切
             val maxImgH = maxY - marginTop - 20f
             for (bmp in bitmaps) {
                 if (bmp.width <= 0 || bmp.height <= 0) continue

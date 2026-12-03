@@ -12,11 +12,10 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <!-- Header -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Paste2File 长文转文件助手"
+            android:text="Paste2File 长文转文件"
             android:textColor="@color/text_main"
             android:textSize="20sp"
             android:textStyle="bold" />
@@ -26,11 +25,10 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
             android:layout_marginBottom="14dp"
-            android:text="大段对话一键转为精美矢量 PDF 或极简 TXT 发给微信好友 · 本地离线转换"
+            android:text="将长段对话与表格转为阅读版矢量 PDF 或 TXT 分享至微信 · 本地离线运行"
             android:textColor="@color/text_muted"
             android:textSize="13sp" />
 
-        <!-- Primary Quick Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -86,14 +84,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="精美 PDF" />
+                        android:text="阅读版 PDF" />
 
                     <RadioButton
                         android:id="@+id/rbTxt"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
-                        android:text="极简 TXT" />
+                        android:text="纯文本 TXT" />
                 </RadioGroup>
             </LinearLayout>
 
@@ -125,7 +123,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="手机易读版" />
+                        android:text="手机窄版" />
 
                     <RadioButton
                         android:id="@+id/rbA4"
@@ -142,7 +140,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:checked="true"
-                android:text="智能保留富文本表格与图片"
+                android:text="保留剪贴板富文本表格与图片"
                 android:textColor="@color/text_main"
                 android:textSize="13.5sp" />
 
@@ -157,7 +155,6 @@
                 android:textSize="13.5sp" />
         </LinearLayout>
 
-        <!-- Manual Editor Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -265,7 +262,6 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Tips -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -277,7 +273,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="怎么用最顺手？"
+                android:text="快捷用法"
                 android:textColor="@color/text_main"
                 android:textSize="14.5sp"
                 android:textStyle="bold" />
@@ -287,7 +283,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingMultiplier="1.35"
-                android:text="1. 下拉通知栏 → 点编辑按钮 → 把「长文转文件」快捷开关拖出来。以后复制完大段对话，下拉点一下它就能直接发微信！\n2. 在浏览器、备忘录或 AI 软件里长按选中大段文字，在弹出菜单点「转文件发微信」即可直出文件。\n3. 转换后的临时文件会自动清理 7 天前的旧文件，不占手机存储。"
+                android:text="1. 下拉通知栏点击编辑，将「长文转文件」开关拖入快捷面板，复制后下拉点击即可转档分享。\n2. 在浏览器、备忘录或聊天软件中长按选中文本，在弹出菜单点击「转文件发微信」即可直出文件。\n3. 缓存目录会自动清理超过 7 天的临时导出文件。"
                 android:textColor="@color/text_muted"
                 android:textSize="12.5sp" />
         </LinearLayout>

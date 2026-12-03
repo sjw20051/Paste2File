@@ -227,7 +227,7 @@ function renderInlineMarkdown(escapedText, footnoteCtx = null) {
   out = out.replace(/\\\(([^\n]+?)\\\)/g, (_, expr) => (
     stash(`<span class="math-inline">${renderEscapedFormula(expr.trim())}</span>`)
   ));
-  // Skip bare currency numbers like $100
+  // 放过 $100 这类纯金额数字
   out = out.replace(/\$([^\s$][^$\n]*?[^\s$]|[^\s$0-9])\$/g, (full, expr) => {
     if (/^\d+(?:[.,]\d+)*$/.test(expr.trim())) return full;
     return stash(`<span class="math-inline">${renderEscapedFormula(expr)}</span>`);
@@ -264,7 +264,7 @@ function formatInline(rawText, footnoteCtx = null) {
   return renderInlineMarkdown(escapeHtml(rawText), footnoteCtx);
 }
 
-// Split pipe-delimited table row without breaking on `|` inside inline code or `$|\Delta G|$`
+// 按管道符切单元格，忽略行内代码或公式 `$|\Delta G|$` 里的 `|`
 function splitPipeRow(line) {
   let text = line.trim();
   if (text.startsWith('|')) text = text.slice(1);

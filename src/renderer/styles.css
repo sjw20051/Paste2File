@@ -221,7 +221,7 @@ body.platform-win .traffic-spacer {
   background: var(--seg-track);
 }
 
-/* Command bar */
+/* 顶栏搜索与状态 */
 .command-search-pill {
   width: 340px;
   max-width: 42vw;
@@ -371,7 +371,7 @@ body.platform-win .traffic-spacer {
   opacity: 0.72;
 }
 
-/* Main layout & sidebar rail */
+/* 主容器与侧栏导轨 */
 .shell-body {
   flex: 1;
   min-height: 0;
@@ -381,7 +381,7 @@ body.platform-win .traffic-spacer {
   position: relative;
 }
 
-/* Fixed-width slot so hover expansion overlays without reflowing the stage */
+/* 侧栏固定占位宽，悬停展开时浮层覆盖不挤动工作区 */
 .rail-slot {
   width: 64px;
   flex-shrink: 0;
@@ -640,7 +640,7 @@ body.platform-win .traffic-spacer {
   align-items: center;
 }
 
-/* Stage container */
+/* 工作区舞台容器 */
 .workspace-card {
   flex: 1;
   min-width: 0;
@@ -680,7 +680,7 @@ body.platform-win .traffic-spacer {
   color: var(--ink);
 }
 
-/* Theme switcher */
+/* 主题切换浮层 */
 .theme-popover-wrap {
   position: relative;
   display: inline-flex;
@@ -731,7 +731,7 @@ body.platform-win .traffic-spacer {
   transform: rotate(180deg);
 }
 
-/* Popover surface */
+/* 浮层动画与面板底板 */
 @keyframes glassPop {
   from {
     opacity: 0;
@@ -906,7 +906,7 @@ body.platform-win .traffic-spacer {
   background: var(--board-bg);
 }
 
-/* Split workspace */
+/* 双栏分屏编辑区 */
 .split-canvas {
   flex: 1;
   min-height: 0;
@@ -1071,7 +1071,7 @@ body.platform-win .traffic-spacer {
   color: var(--ink-2);
 }
 
-/* Inline format toolbar */
+/* 预览直改浮动格式条 */
 .visual-edit-bar {
   margin: 8px 16px 0;
   padding: 5px 8px;
@@ -1146,7 +1146,7 @@ body.platform-win .traffic-spacer {
   font-weight: 600;
 }
 
-/* Undo & overwrite banners */
+/* 撤销与覆盖横幅 */
 .undo-banner {
   padding: 6px 14px;
   border-top: 1px solid var(--line);
@@ -1541,7 +1541,7 @@ body.platform-win .traffic-spacer {
   padding: 0 10px;
 }
 
-/* Preview pane */
+/* 右侧预览画布 */
 .preview-doc-title {
   font-size: 12px;
   font-weight: 600;
@@ -1685,7 +1685,7 @@ body.platform-win .traffic-spacer {
   font-weight: 500;
 }
 
-/* Settings, batch & history panels */
+/* 设置、批量与历史看板 */
 .board-container {
   width: 100%;
   max-width: 880px;
@@ -2034,7 +2034,7 @@ body.platform-win .traffic-spacer {
   color: var(--ink-3);
 }
 
-/* Theme cards */
+/* 主题色卡 */
 .theme-swatches {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2536,7 +2536,7 @@ html[data-theme="dark"] .fmt-text.fmt-txt { background: rgba(148, 163, 184, 0.16
   gap: 5px;
 }
 
-/* Command palette */
+/* 快捷键命令面板 */
 .cmd-backdrop {
   position: fixed;
   inset: 0;
@@ -2666,7 +2666,7 @@ html[data-theme="dark"] .fmt-text.fmt-txt { background: rgba(148, 163, 184, 0.16
   color: var(--ink-3);
 }
 
-/* Drop overlay & toast */
+/* 拖入遮罩与轻提示 */
 .drop-overlay {
   position: fixed;
   inset: 0;

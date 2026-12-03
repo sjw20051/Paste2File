@@ -239,7 +239,6 @@ object TextParser {
                 continue
             }
 
-            // Markdown pipe table
             if (trimmed.contains("|") && i + 1 < lines.size && isPipeSeparator(lines[i + 1])) {
                 val headers = splitPipeRow(trimmed)
                 i += 2
@@ -252,7 +251,7 @@ object TextParser {
                 continue
             }
 
-            // Excel / TSV tab-separated table
+            // Excel / TSV 制表符表格
             if (isTsvLine(line) && i + 1 < lines.size && isTsvLine(lines[i + 1])) {
                 val allRows = mutableListOf<List<String>>()
                 while (i < lines.size && isTsvLine(lines[i])) {
@@ -361,10 +360,7 @@ object TextParser {
         return decodeHtmlEntities(cleaned)
     }
 
-    /**
-     * Parses clipboard rich HTML containing <table> (from Chrome, Excel, Feishu, Word, etc.)
-     * into structured blocks so our native vector PDF engine renders crisp tables.
-     */
+    // 提取剪贴板富文本里的 <table>，交给本地矢量 PDF 绘制
     fun parseRichHtmlTablesToBlocks(html: String): List<ContentBlock>? {
         if (!Regex("<table[\\s>]", RegexOption.IGNORE_CASE).containsMatchIn(html)) {
             return null

@@ -71,7 +71,7 @@ async function copyFileViaJxa(filePath) {
 }
 
 async function invokeWinBridge(action, filePath) {
-  // Pass file paths as UTF-8 Base64 so CJK characters and spaces survive Windows console codepages
+  // 路径走 UTF-8 Base64 传参，绕开 Windows 控制台代码页乱码
   const encodedPath = Buffer.from(filePath, 'utf8').toString('base64');
   const args = [
     '-NoProfile',
@@ -109,7 +109,7 @@ async function checkMacAccessibility() {
     const res = await invokeMacHelper(['check-accessibility']);
     if (res) return Boolean(res.accessibility);
   } catch (err) {
-    console.warn('[bridge] mac-helper accessibility check failed, falling back to Electron:', err.message);
+    console.warn('[bridge] mac-helper 辅助功能检测失败，回退 Electron API:', err.message);
   }
 
   if (!process.versions.electron) return false;

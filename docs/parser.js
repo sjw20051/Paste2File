@@ -208,7 +208,7 @@
       const line = lines[i];
       const trimmed = line.trim();
       if (!trimmed) {
-        i += 1;
+        i++;
         continue;
       }
 
@@ -216,35 +216,34 @@
       if (fenceMatch) {
         const lang = fenceMatch[1] || '';
         const codeLines = [];
-        i += 1;
+        i++;
         while (i < lines.length && !FENCE_CLOSE_RE.test(lines[i].trim())) {
           codeLines.push(lines[i]);
-          i += 1;
+          i++;
         }
-        if (i < lines.length) i += 1;
+        if (i < lines.length) i++;
         blocks.push({ type: 'code', lang, text: codeLines.join('\n') });
         continue;
       }
 
-      // Markdown pipe table
       if (trimmed.includes('|') && i + 1 < lines.length && isPipeSeparator(lines[i + 1])) {
         const headers = splitPipeRow(trimmed);
         i += 2;
         const rows = [];
         while (i < lines.length && lines[i].trim() && lines[i].trim().includes('|')) {
           rows.push(splitPipeRow(lines[i]));
-          i += 1;
+          i++;
         }
         blocks.push({ type: 'table', headers, rows });
         continue;
       }
 
-      // Excel / TSV table
+      // Excel / TSV 制表符表格
       if (isTsvLine(line) && i + 1 < lines.length && isTsvLine(lines[i + 1])) {
         const allRows = [];
         while (i < lines.length && isTsvLine(lines[i])) {
           allRows.push(lines[i].split('\t').map((c) => stripInlineMarkdown(c.trim())));
-          i += 1;
+          i++;
         }
         blocks.push({ type: 'table', headers: allRows[0], rows: allRows.slice(1) });
         continue;
@@ -252,7 +251,7 @@
 
       if (/^(?:---+|\*\*\*+|___+)$/.test(trimmed)) {
         blocks.push({ type: 'hr' });
-        i += 1;
+        i++;
         continue;
       }
 
@@ -263,7 +262,7 @@
           level: hMatch[1].length,
           text: stripInlineMarkdown(hMatch[2])
         });
-        i += 1;
+        i++;
         continue;
       }
 
@@ -271,7 +270,7 @@
         const qLines = [];
         while (i < lines.length && lines[i].trim().startsWith('>')) {
           qLines.push(stripInlineMarkdown(lines[i].trim().replace(/^>\s?/, '')));
-          i += 1;
+          i++;
         }
         blocks.push({ type: 'quote', lines: qLines });
         continue;
@@ -281,7 +280,7 @@
         const items = [];
         while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
           items.push(stripInlineMarkdown(lines[i].trim().replace(/^[-*•]\s+/, '')));
-          i += 1;
+          i++;
         }
         blocks.push({ type: 'ul', items });
         continue;
@@ -292,7 +291,7 @@
         while (i < lines.length && /^\d+[.)、]\s+/.test(lines[i].trim())) {
           const m = lines[i].trim().match(/^(\d+)[.)、]\s+(.+)$/);
           if (m) items.push({ num: m[1], text: stripInlineMarkdown(m[2]) });
-          i += 1;
+          i++;
         }
         blocks.push({ type: 'ol', items });
         continue;
@@ -316,11 +315,11 @@
           break;
         }
         paraLines.push(stripInlineMarkdown(cur));
-        i += 1;
+        i++;
       }
       if (paraLines.length === 0) {
         paraLines.push(stripInlineMarkdown(lines[i]));
-        i += 1;
+        i++;
       }
       blocks.push({ type: 'paragraph', lines: paraLines });
     }
@@ -328,7 +327,7 @@
     return blocks;
   }
 
-  // Safe DOM-based parser for pasted rich HTML (tables, images, headings, lists)
+  // 用 DOMParser 安全提取粘贴富文本里的表格、图片、标题与列表
   function parseRichHtmlToBlocks(html) {
     if (typeof DOMParser === 'undefined' || !html) return [];
     const doc = new DOMParser().parseFromString(String(html), 'text/html');
@@ -421,7 +420,7 @@
         return;
       }
 
-      // If container has no nested structural children, emit as a single paragraph
+      // 容器内不再嵌套块级结构时，直接收拢为单段落
       const hasNestedBlocks = Boolean(
         el.querySelector('table, img, h1, h2, h3, h4, ul, ol, pre, blockquote, hr, p, div')
       );

@@ -261,7 +261,7 @@
     let html = '';
     const imgs = [];
 
-    // Try rich clipboard API first (supports HTML tables & images on modern Safari/Chrome)
+    // 优先读富剪贴板（兼容现代 Safari/Chrome 里的 HTML 表格与图片）
     if (navigator.clipboard && navigator.clipboard.read) {
       try {
         const items = await navigator.clipboard.read();
@@ -282,7 +282,7 @@
           }
         }
       } catch (_) {
-        // Fallback to readText below
+        // 失败时回退下方的 readText
       }
     }
 
@@ -341,7 +341,7 @@
       savePrefs();
     });
 
-    // Capture pasted HTML tables & images inside textarea
+    // 拦截输入框粘贴，顺带保留 HTML 表格和图片
     els.textInput.addEventListener('paste', async (event) => {
       const dt = event.clipboardData;
       if (!dt) return;

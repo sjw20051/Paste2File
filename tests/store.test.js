@@ -15,7 +15,7 @@ const { withTempDir } = require('./harness');
 const FIXED_DATE = new Date(2026, 10, 27, 14, 35);
 
 module.exports = function registerStoreAndSystemTests(test) {
-  test('AppStore validates malformed settings on disk and persists partial updates', async () => {
+  test('AppStore 过滤非法配置字段并持久化增量更新', async () => {
     await withTempDir('paste2file-store-', async (tmpDir) => {
       fs.writeFileSync(
         path.join(tmpDir, 'settings.json'),
@@ -58,7 +58,7 @@ module.exports = function registerStoreAndSystemTests(test) {
     });
   });
 
-  test('AppStore manages custom templates, history updates, stats, and custom output directories', async () => {
+  test('AppStore 管理自定义模板、历史更新、统计与自定义保存目录', async () => {
     await withTempDir('miaotie-store-crud-', async (tmpDir) => {
       const storeDir = path.join(tmpDir, 'appdata');
       const customOut = path.join(tmpDir, 'exports');
@@ -130,7 +130,7 @@ module.exports = function registerStoreAndSystemTests(test) {
     });
   });
 
-  test('clipboard watcher deduplicates repeated content and respects length thresholds', () => {
+  test('剪贴板监测支持摘要去重与字数阈值判断', () => {
     let currentClip = { text: '短文', html: '' };
     const alerts = [];
     const watcher = createClipboardWatcher({
@@ -151,7 +151,7 @@ module.exports = function registerStoreAndSystemTests(test) {
     assert.strictEqual(alerts.length, 1);
   });
 
-  test('platform clipboard bridge assets are present and valid', () => {
+  test('平台剪贴板桥接脚本完整有效', () => {
     const psPath = getWinScriptPath();
     assert(fs.existsSync(psPath));
     const script = fs.readFileSync(psPath, 'utf8');
@@ -161,7 +161,7 @@ module.exports = function registerStoreAndSystemTests(test) {
   });
 
   if (process.platform === 'darwin') {
-    test('macOS native helper writes file URLs to NSPasteboard', async () => {
+    test('macOS 原生助手将文件引用写入系统剪贴板', async () => {
       await withTempDir('paste2file-mac-', async (tmpDir) => {
         const f = await exportTxtFile('剪贴板写入实测文本\n核验文件对象格式', tmpDir, FIXED_DATE);
         const res = await copyFileToClipboard(f.filePath);

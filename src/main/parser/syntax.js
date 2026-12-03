@@ -1,5 +1,4 @@
-// CommonMark §4.5: backtick fence info string cannot contain backticks,
-// which avoids misclassifying leading inline code (```foo``` bar) as a block fence.
+// CommonMark §4.5：反引号围栏信息串禁止含反引号，避免把行首 ```foo``` bar 误判为代码块
 const FENCE_OPEN_RE = /^`{3,}([^\s`]*)[^`]*$/;
 const FENCE_CLOSE_RE = /^`{3,}\s*$/;
 const HR_RE = /^(?:---+|\*\*\*+|___+)$/;

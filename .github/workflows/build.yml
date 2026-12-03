@@ -1,4 +1,4 @@
-name: Build & Release 秒贴长文智能转档软件
+name: 构建与发布
 
 on:
   push:
@@ -87,13 +87,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - name: Run Android unit tests
+      - name: 运行 Android 单元测试
         working-directory: mobile/android
         run: gradle testDebugUnitTest --stacktrace
-      - name: Build Android Release APK
+      - name: 构建 Android Release APK
         working-directory: mobile/android
         run: gradle assembleRelease --stacktrace
-      - name: Package optional APK
+      - name: 归档可选安装包
         run: |
           VERSION=$(node -p "require('./package.json').version")
           mkdir -p dist-android
@@ -114,7 +114,7 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Publish GitHub Release
+      - name: 发布 GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true

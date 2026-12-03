@@ -38,7 +38,7 @@ function hexNoHash(color, fallback = '007AFF') {
   return m ? m[1].toUpperCase() : fallback;
 }
 
-// Read native PNG/JPEG dimensions from header bytes to preserve aspect ratio in Word EMU units
+// 从 PNG/JPEG 文件头读取像素尺寸，换算 Word EMU 时保住原宽高比
 function readImageDimensions(buf, ext) {
   if (ext === 'png' && buf.length >= 24 && buf[0] === 0x89 && buf[1] === 0x50) {
     const w = buf.readUInt32BE(16);

@@ -207,7 +207,7 @@
     const tableFontSize = isMobile ? 10.6 : 10.8;
     const tableLineH = isMobile ? 15.5 : 16;
 
-    // Prepare blocks & preload all images first
+    // 先解析块结构并预加载全部图片
     let mode = 'markdown';
     let turns = null;
     let docBlocks = [];
@@ -228,7 +228,7 @@
       }
     }
 
-    // Append user-pasted / picked images cleanly
+    // 追加用户手动粘贴或选入的图片
     const extraImageBlocks = extraImages.map((src, idx) => ({
       type: 'image',
       src: typeof src === 'string' ? src : src.dataUrl,
@@ -258,7 +258,7 @@
 
     newPage();
 
-    // 1. Header Card
+    // 绘制页头信息卡
     const hasAnyTable = docBlocks.some((b) => b.type === 'table') ||
       (turns && turns.some((t) => parser.parseMarkdownToBlocks(t.body).some((b) => b.type === 'table')));
     const hasAnyImg = allImageBlocks.length > 0;
@@ -323,7 +323,7 @@
 
     cursorY += headerH + 14;
 
-    // 2. Measure & draw blocks (supports tables & images cleanly across pages)
+    // 测量并分页绘制正文块（含跨页表格与图片）
     function measureTableRow(cells, colWidths, isHeader) {
       const padX = 6;
       const padY = 5;
@@ -491,7 +491,7 @@
         let sliceH = padTop + headerNeed;
         let consumedCount = 0;
 
-        // If continuing a split table on a new page, repeat its header row only when header + row still fits
+        // 表格跨页续画时，仅在放得下“表头+首行”的前提下重绘表头
         if (!isFirstChunk && idx < items.length && items[idx].kind === 'table-row' && items[idx].headerMetric) {
           const repeatHeader = {
             kind: 'table-header',
@@ -511,8 +511,8 @@
           }
           slice.push(item);
           sliceH += item.height;
-          consumedCount += 1;
-          idx += 1;
+          consumedCount++;
+          idx++;
         }
         const totalSegH = sliceH + padBottom;
 
@@ -672,7 +672,7 @@
       drawBlocks(combinedBlocks, marginX, contentW, null);
     }
 
-    // 3. Draw page footers & build PDF
+    // 补绘页脚页码并封装 PDF
     const totalPages = canvases.length;
     const jpegPages = [];
     const previewDataUrls = [];

@@ -21,7 +21,7 @@ function readClipboardContent() {
       images.push({ src: img.toDataURL(), caption: '剪贴板截图' });
     }
   } catch (err) {
-    console.warn('[clipboard] failed to decode image:', err.message);
+    console.warn('[clipboard] 解析剪贴板图片失败:', err.message);
   }
   return { text, html, images };
 }
@@ -126,7 +126,7 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
 function buildSourceSnapshot(input) {
   const MAX_CHARS = 65536;
   const text = input.text.slice(0, MAX_CHARS);
-  // Skip snapshotting HTML blobs containing large base64 images so history.json stays small
+  // 含大体积 base64 图片时不存 HTML 快照，避免撑大 history.json
   const html = input.html.length <= MAX_CHARS && !/data:image\/[^"']{4096,}/i.test(input.html)
     ? input.html
     : '';

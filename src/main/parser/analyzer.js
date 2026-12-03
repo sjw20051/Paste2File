@@ -221,7 +221,7 @@ function analyzeContent(payload = {}, settings = {}) {
     settings
   );
 
-  // Dry-run scan even when redaction is toggled off so the status bar can hint at detected PII
+  // 未开自动脱敏也先预扫一遍，方便底栏提示命中项
   const redactScan = plainText ? redactText(plainText, settings) : { hitCount: 0, summaryText: '未检测到敏感信息' };
 
   return {

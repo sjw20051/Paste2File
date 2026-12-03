@@ -18,7 +18,7 @@ const {
 
 const isMac = process.platform === 'darwin';
 
-// Restrict file operations to direct children of outputDir, blocking `..` traversal and symlink escapes
+// 仅放行 outputDir 直接子文件，拦截 `..` 穿越与软链逃逸
 function isAllowedOutputFile(filePath, outputDir) {
   if (typeof filePath !== 'string' || !filePath || !outputDir) return false;
   if (!fs.existsSync(filePath) || !fs.existsSync(outputDir)) return false;
@@ -365,7 +365,7 @@ function registerAccessibilityHandlers(ipcMain, systemPreferences, onStateChange
     try {
       systemPreferences.isTrustedAccessibilityClient(true);
     } catch (err) {
-      console.warn('[accessibility] prompt failed, opening settings pane:', err.message);
+      console.warn('[accessibility] 触发系统授权弹窗失败，改开设置页:', err.message);
     }
     await openMacAccessibilitySettings();
     const trusted = await checkMacAccessibility();

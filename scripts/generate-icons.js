@@ -7,7 +7,7 @@ const rootDir = path.resolve(__dirname, '..');
 const assetsDir = path.join(rootDir, 'assets');
 fs.mkdirSync(assetsDir, { recursive: true });
 
-// --- Minimal pure-Node PNG encoder (RGBA) ---
+// 纯 Node 最小 RGBA PNG 编码器
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
@@ -33,8 +33,8 @@ function encodePng(width, height, rgba) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // color type RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6; // RGBA
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -43,7 +43,7 @@ function encodePng(width, height, rgba) {
   const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y++) {
     const rowStart = y * (stride + 1);
-    raw[rowStart] = 0; // filter None
+    raw[rowStart] = 0;
     rgba.copy(raw, rowStart + 1, y * stride, (y + 1) * stride);
   }
   const idat = zlib.deflateSync(raw, { level: 9 });
@@ -55,7 +55,6 @@ function encodePng(width, height, rgba) {
   ]);
 }
 
-// --- SDF shape helpers (0..1 normalized space) ---
 function sdRoundedBox(px, py, cx, cy, hw, hh, r) {
   const qx = Math.abs(px - cx) - hw + r;
   const qy = Math.abs(py - cy) - hh + r;
@@ -95,7 +94,7 @@ function renderAppIconRgba(size) {
       const py = (y + 0.5) / size;
       const idx = (y * size + x) * 4;
 
-      // 1. 苹果系统蓝渐变圆角矩形背景（深海蓝 #1D4ED8 -> 系统蓝 #0A84FF -> 晴空蓝 #38BDF8）
+      // 蓝底圆角底板与顶部高光
       const bgDist = sdRoundedBox(px, py, 0.5, 0.5, 0.435, 0.435, 0.125);
       const bgCov = Math.max(0, Math.min(1, 0.5 - bgDist / aa));
       if (bgCov > 0) {
@@ -114,7 +113,6 @@ function renderAppIconRgba(size) {
           g = Math.round(132 * (1 - u) + 189 * u);
           b = Math.round(255 * (1 - u) + 248 * u);
         }
-        // 顶部柔和微高光，营造苹果原生玻璃质感
         const sheen = Math.max(0, 1 - py * 2.1) * 0.14;
         r = Math.min(255, Math.round(r + (255 - r) * sheen));
         g = Math.min(255, Math.round(g + (255 - g) * sheen));
@@ -122,7 +120,7 @@ function renderAppIconRgba(size) {
         blendPixel(buf, idx, r, g, b, bgCov);
       }
 
-      // 2. 纯白折角纸页主体
+      // 白色折角纸页与浅蓝翻页三角
       const docRight = 0.74;
       const docTop = 0.21;
       const foldSize = 0.15;
@@ -137,14 +135,13 @@ function renderAppIconRgba(size) {
         blendPixel(buf, idx, 255, 255, 255, docCov * 0.98);
       }
 
-      // 3. 冰蓝折角内翻页
       const flapDist = Math.max(foldX - px, py - foldY, diagDist);
       const flapCov = Math.max(0, Math.min(1, 0.5 - flapDist / aa));
       if (flapCov > 0 && docWithFold <= aa) {
         blendPixel(buf, idx, 186, 224, 255, flapCov * 0.95);
       }
 
-      // 4. 纸页内两条简洁系统蓝排文字线
+      // 纸页正文横线与右下角闪电折线
       const lines = [
         { cy: 0.435, hw: 0.138, cx: 0.495 },
         { cy: 0.535, hw: 0.115, cx: 0.472 }
@@ -157,7 +154,6 @@ function renderAppIconRgba(size) {
         }
       }
 
-      // 5. 右下角“闪电秒转”徽标（由两段折线构成锐利闪电感）
       const bolt1 = sdSegment(px, py, 0.625, 0.575, 0.568, 0.655) - 0.022;
       const bolt2 = sdSegment(px, py, 0.568, 0.655, 0.632, 0.655) - 0.019;
       const bolt3 = sdSegment(px, py, 0.632, 0.655, 0.580, 0.732) - 0.022;
@@ -167,7 +163,6 @@ function renderAppIconRgba(size) {
         blendPixel(buf, idx, 0, 112, 243, boltCov);
       }
 
-      // 左侧第三条短行平衡视觉
       const shortLine = sdRoundedBox(px, py, 0.43, 0.635, 0.072, 0.023, 0.02);
       const shortCov = Math.max(0, Math.min(1, 0.5 - shortLine / aa));
       if (shortCov > 0) {
@@ -188,12 +183,10 @@ function renderMacTrayTemplateRgba(size) {
       const py = (y + 0.5) / size;
       const idx = (y * size + x) * 4;
 
-      // Crisp rounded document outline
       const outer = sdRoundedBox(px, py, 0.5, 0.5, 0.33, 0.39, 0.075);
       const stroke = Math.abs(outer) - 0.042;
       const strokeCov = Math.max(0, Math.min(1, 0.5 - stroke / aa));
 
-      // Three inner lines
       let lineCov = 0;
       const lines = [
         { cy: 0.37, hw: 0.17, cx: 0.5 },
@@ -207,7 +200,7 @@ function renderMacTrayTemplateRgba(size) {
 
       const cov = Math.max(strokeCov, lineCov);
       if (cov > 0) {
-        // macOS template image uses pure black + alpha
+        // macOS 状态栏 Template 图标要求纯黑 + Alpha 通道
         blendPixel(buf, idx, 0, 0, 0, cov);
       }
     }
@@ -215,11 +208,11 @@ function renderMacTrayTemplateRgba(size) {
   return buf;
 }
 
-// --- Pure-Node multi-size Windows .ico (PNG-in-ICO, standard since Vista/Win7/10/11) ---
+// 封装多尺寸 PNG-in-ICO（Windows Vista+ 标准格式）
 function buildIcoBuffer(pngEntries) {
   const header = Buffer.alloc(6);
-  header.writeUInt16LE(0, 0); // reserved
-  header.writeUInt16LE(1, 2); // type 1 = ICO
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2); // 1 = ICO
   header.writeUInt16LE(pngEntries.length, 4);
 
   const dirBuffers = [];
@@ -231,8 +224,8 @@ function buildIcoBuffer(pngEntries) {
     dir[1] = entry.size >= 256 ? 0 : entry.size;
     dir[2] = 0;
     dir[3] = 0;
-    dir.writeUInt16LE(1, 4); // planes
-    dir.writeUInt16LE(32, 6); // bpp
+    dir.writeUInt16LE(1, 4);
+    dir.writeUInt16LE(32, 6);
     dir.writeUInt32LE(entry.png.length, 8);
     dir.writeUInt32LE(offset, 12);
     dirBuffers.push(dir);
@@ -243,19 +236,15 @@ function buildIcoBuffer(pngEntries) {
 }
 
 function generateAllIcons() {
-  // 1. Main app icon PNG (512x512)
   const png512 = encodePng(512, 512, renderAppIconRgba(512));
   fs.writeFileSync(path.join(assetsDir, 'icon.png'), png512);
 
-  // 2. Windows tray PNG (32x32)
   const png32 = encodePng(32, 32, renderAppIconRgba(32));
   fs.writeFileSync(path.join(assetsDir, 'tray-win.png'), png32);
 
-  // 3. macOS menu bar Template icons (18x18 and 36x36 @2x)
   fs.writeFileSync(path.join(assetsDir, 'trayTemplate.png'), encodePng(18, 18, renderMacTrayTemplateRgba(18)));
   fs.writeFileSync(path.join(assetsDir, 'trayTemplate@2x.png'), encodePng(36, 36, renderMacTrayTemplateRgba(36)));
 
-  // 4. Windows multi-size .ico (256, 48, 32, 16)
   const icoSizes = [256, 48, 32, 16];
   const icoEntries = icoSizes.map((s) => ({
     size: s,
@@ -263,7 +252,6 @@ function generateAllIcons() {
   }));
   fs.writeFileSync(path.join(assetsDir, 'icon.ico'), buildIcoBuffer(icoEntries));
 
-  // 5. macOS .icns using iconutil (only on macOS)
   if (process.platform === 'darwin') {
     const iconsetDir = path.join(assetsDir, 'icon.iconset');
     fs.rmSync(iconsetDir, { recursive: true, force: true });
@@ -287,7 +275,7 @@ function generateAllIcons() {
     fs.rmSync(iconsetDir, { recursive: true, force: true });
   }
 
-  console.log('Generated icons in:', assetsDir);
+  console.log('已生成应用与托盘图标:', assetsDir);
 }
 
 generateAllIcons();

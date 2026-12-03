@@ -21,7 +21,7 @@ function createHarness() {
         console.log(`  ✓ ${item.title}`);
       }
     }
-    console.log(`\n${passed} tests passed.`);
+    console.log(`\n共通过 ${passed} 项测试。`);
   }
 
   return { suite, runAll };

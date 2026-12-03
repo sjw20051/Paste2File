@@ -6,12 +6,12 @@ const registerStoreAndSystemTests = require('./store.test');
 
 const harness = createHarness();
 
-harness.suite('parser & analyzer', registerParserTests);
-harness.suite('security & redaction', registerSecurityTests);
-harness.suite('export & round-trip', registerExportTests);
-harness.suite('store & platform', registerStoreAndSystemTests);
+harness.suite('解析与结构统计', registerParserTests);
+harness.suite('安全边界与脱敏', registerSecurityTests);
+harness.suite('导出与双向读写', registerExportTests);
+harness.suite('存储与平台桥接', registerStoreAndSystemTests);
 
 harness.runAll().catch((err) => {
-  console.error('\nTest failure:', err);
+  console.error('\n测试失败:', err);
   process.exit(1);
 });

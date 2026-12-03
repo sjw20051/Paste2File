@@ -144,7 +144,7 @@ function applyLoginItem(openAtLogin) {
       args: isMac ? [] : (enabled ? ['--hidden'] : [])
     });
   } catch (err) {
-    console.warn('[startup] failed to update login item:', err.message);
+    console.warn('[startup] 更新开机自启失败:', err.message);
   }
 }
 
@@ -309,6 +309,6 @@ if (!app.requestSingleInstanceLock()) {
     globalShortcut.unregisterAll();
   });
 
-  // Keep running in the tray when all windows are closed so global hotkeys stay active
+  // 关窗后常驻托盘，保活全局热键
   app.on('window-all-closed', () => {});
 }

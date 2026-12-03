@@ -28,7 +28,7 @@ const { withTempDir } = require('./harness');
 const FIXED_DATE = new Date(2026, 10, 27, 14, 35);
 
 module.exports = function registerExportTests(test) {
-  test('TXT export writes UTF-8 BOM + CRLF, increments duplicate names, and cleans expired files', async () => {
+  test('TXT 导出包含 UTF-8 BOM 与 CRLF，支持重名递增与过期文件清理', async () => {
     const formatted = formatTxtContent('第一行\n第二行\r\n第三行');
     assert.strictEqual(formatted.charCodeAt(0), 0xfeff);
     assert.strictEqual(formatted.slice(1), '第一行\r\n第二行\r\n第三行');
@@ -48,7 +48,7 @@ module.exports = function registerExportTests(test) {
     });
   });
 
-  test('HTML document builder applies themes, auto TOC, watermarks, header deduplication, and metadata overrides', () => {
+  test('HTML 构建器支持主题切换、目录生成、水印转义、页眉去重与单篇元信息覆盖', () => {
     const watermark = buildWatermarkLayer('<script>内部资料</script>');
     assert(watermark.includes('watermark-layer'));
     assert(!watermark.includes('<script>'));
@@ -121,7 +121,7 @@ module.exports = function registerExportTests(test) {
     assert(!pdfMarkup.includes('class="doc-custom-header"'));
   });
 
-  test('DOCX builder writes native OOXML headings, headers, page fields, formulas, and round-trips via docxReader', async () => {
+  test('DOCX 生成大纲级别、页眉页码域与公式上下标，并支持反向解析为 Markdown', async () => {
     const iconData = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'icon.png')).toString('base64');
     const withMedia = buildDocxBuffer(
       {
@@ -188,7 +188,7 @@ module.exports = function registerExportTests(test) {
     });
   });
 
-  test('HTML-to-Markdown, standalone HTML, batch queue, merged anthology, and overwrite bounds work end to end', async () => {
+  test('HTML 转 Markdown、批量队列、合订本合并与原地覆盖目录边界正常', async () => {
     const rich = '<h2>实验结果</h2><table><tr><th>指标</th><th>数值</th></tr><tr><td>收率</td><td><strong>95%</strong></td></tr></table>';
     const md = htmlToMarkdown(rich);
     assert(md.includes('## 实验结果'));
@@ -251,7 +251,7 @@ module.exports = function registerExportTests(test) {
       assert(mergedHtml.includes('139••••2222'));
       assert(!mergedHtml.includes('13911112222'));
 
-      // In-place overwrite inside outputDir succeeds; out-of-bounds target falls back to a fresh file
+      // 目录内覆盖生效，越界目标退回在受管目录新建文件
       const initial = await exportContent(
         { text: '# 初始文档', customFileName: '覆盖测试' },
         outDir,

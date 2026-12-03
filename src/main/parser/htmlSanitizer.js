@@ -53,8 +53,7 @@ function shouldUseRichHtml(html, plainText) {
   const plain = String(plainText || '').replace(/\r\n?/g, '\n').trim();
   if (plain && detectDialogueTurns(plain)) return false;
 
-  // Prefer the local Markdown parser when plain text already carries raw Markdown syntax,
-  // avoiding noisy wrapper spans copied from web editors.
+  // 纯文本已带原生 Markdown 语法时优先走本地解析，避开网页编辑器套的冗余 span
   if (/(?:^|\n)#{1,4}\s+|```|\n\|.+\|\n\|[\s:|-]+\|/.test(plain)) {
     return false;
   }
@@ -141,7 +140,7 @@ function cleanMarkup(rawHtml, keepEditorClasses) {
   if (bodyMatch) html = bodyMatch[1];
 
   if (keepEditorClasses) {
-    // Normalize contenteditable `hiliteColor` spans into semantic <mark>
+    // 把 contenteditable 生成的 hiliteColor 背景 span 归一成 <mark>
     html = html.replace(
       /<span[^>]*style="[^"]*background-color\s*:\s*(?:rgb\(\s*254,\s*240,\s*138\s*\)|#fef08a|yellow)[^"]*"[^>]*>([\s\S]*?)<\/span>/gi,
       '<mark>$1</mark>'

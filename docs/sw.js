@@ -45,7 +45,7 @@ self.addEventListener('fetch', (event) => {
 
   const isNavigate = event.request.mode === 'navigate';
 
-  // Network-First with short timeout so slow mobile networks fall back to cache promptly
+  // 优先走网络并设短超时，弱网下快速回退离线缓存
   event.respondWith(
     fetchWithTimeout(event.request, NETWORK_TIMEOUT_MS)
       .then((resp) => {

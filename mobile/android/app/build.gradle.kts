@@ -40,7 +40,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Uses persistent release keystore when configured via env/CI secrets; falls back to debug key otherwise
+            // 配置了签名环境变量时走正式签名，否则回退 debug 签名
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
