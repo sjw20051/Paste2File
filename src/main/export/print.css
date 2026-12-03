@@ -37,7 +37,6 @@ body.is-preview {
   justify-content: space-between;
 }
 
-/* 版头去渐变，由各主题通过 data-doc-theme 覆盖 */
 .doc-header {
   background: transparent;
   border: none;
@@ -142,7 +141,7 @@ body[data-doc-theme="technical"] .doc-badge {
   line-height: 1.5;
 }
 
-/* 右侧可视化精修模式微视觉反馈（仅在预览开启编辑时生效，绝不出现在导出文件中） */
+/* Preview-only outline when inline WYSIWYG editing is active */
 body.is-editing-doc [contenteditable="true"] {
   outline: 1.5px dashed rgba(95, 85, 245, 0.34);
   outline-offset: 4px;
@@ -545,7 +544,6 @@ figcaption {
   line-height: 1.6;
 }
 
-/* 扩展排版：高亮、删除线、待办、公式、脚注 */
 mark {
   background: #fef08a;
   color: #111827;
@@ -709,7 +707,6 @@ del {
   border-radius: 999px;
 }
 
-/* 长图 PNG 导出模式（放开图片限高） */
 body.is-png-export {
   position: relative;
   min-height: 100%;

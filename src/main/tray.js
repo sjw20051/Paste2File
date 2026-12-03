@@ -6,25 +6,25 @@ const {
   APP_SHORT_NAME,
   THEME_PRESETS,
   SHORTCUT_PRESETS,
-  getPasteKeyLabel
+  getPasteKeyLabel,
+  formatBytes
 } = require('./config');
-const { formatBytes } = require('./converter');
 const { copyFileToClipboard } = require('./platform/bridge');
 
 const isMac = process.platform === 'darwin';
 
 const FORMAT_MENU_ITEMS = [
-  { value: 'pdf', label: 'PDF 文档（矢量排版、表格与公式）' },
-  { value: 'docx', label: 'Word (.docx)（原生可编辑文档）' },
-  { value: 'png', label: '长图 PNG（高清无损长图，适合分享）' },
-  { value: 'html', label: 'HTML 离线页（单文件流式阅读）' },
-  { value: 'md', label: 'Markdown (.md)（富文本反向清洗）' },
-  { value: 'txt', label: 'TXT 纯文本（体积最小，防乱码）' }
+  { value: 'pdf', label: 'PDF 文档' },
+  { value: 'docx', label: 'Word (.docx)' },
+  { value: 'png', label: '长图 PNG' },
+  { value: 'html', label: 'HTML 离线页' },
+  { value: 'md', label: 'Markdown (.md)' },
+  { value: 'txt', label: 'TXT 纯文本' }
 ];
 
 const PDF_STYLE_MENU_ITEMS = [
-  { value: 'mobile', label: '移动阅读版（大字号，适合手机端查看）' },
-  { value: 'a4', label: '标准 A4 版（适合宽表格与打印）' }
+  { value: 'mobile', label: '移动阅读版（窄幅）' },
+  { value: 'a4', label: '标准 A4 版' }
 ];
 
 function resolveShortcutLabel(shortcutValue) {
@@ -102,51 +102,51 @@ function createTrayController({
     const settings = store.getSettings();
     const shortcutLabel = resolveShortcutLabel(settings.shortcut);
     const recentItems = store.getHistory().slice(0, 5);
-    const themeMenuItems = THEME_PRESETS.map((t) => ({ value: t.id, label: `${t.name}` }));
+    const themeMenuItems = THEME_PRESETS.map((t) => ({ value: t.id, label: t.name }));
 
     const menu = Menu.buildFromTemplate([
       {
-        label: `立即转换剪贴板内容 (${shortcutLabel})`,
+        label: `转换剪贴板内容 (${shortcutLabel})`,
         click: () => converter.convertClipboard({ fromHotkey: false, autoPaste: false })
       },
       { type: 'separator' },
       {
-        label: '输出文件格式',
+        label: '输出格式',
         submenu: buildRadioSubmenu(FORMAT_MENU_ITEMS, settings.format, (format) => applySetting({ format }))
       },
       {
-        label: 'PDF 页面版式',
+        label: 'PDF 版式',
         submenu: buildRadioSubmenu(PDF_STYLE_MENU_ITEMS, settings.pdfStyle, (pdfStyle) => applySetting({ pdfStyle }))
       },
       {
-        label: '文档视觉主题',
+        label: '排版主题',
         submenu: buildRadioSubmenu(themeMenuItems, settings.theme, (theme) => applySetting({ theme }))
       },
       { type: 'separator' },
       {
-        label: '开启隐私敏感信息脱敏',
+        label: '开启隐私脱敏',
         type: 'checkbox',
         checked: Boolean(settings.redactEnabled),
-        click: (menuItem) => applySetting({ redactEnabled: menuItem.checked })
+        click: (item) => applySetting({ redactEnabled: item.checked })
       },
       {
-        label: '开启剪贴板长文智能守卫',
+        label: '开启剪贴板长文提醒',
         type: 'checkbox',
         checked: Boolean(settings.clipboardGuardEnabled),
-        click: (menuItem) => applySetting({ clipboardGuardEnabled: menuItem.checked })
+        click: (item) => applySetting({ clipboardGuardEnabled: item.checked })
       },
       {
         label: '按快捷键后自动粘贴',
         type: 'checkbox',
         checked: Boolean(settings.autoPaste),
-        click: (menuItem) => applySetting({ autoPaste: menuItem.checked })
+        click: (item) => applySetting({ autoPaste: item.checked })
       },
       { type: 'separator' },
-      { label: '最近转换记录', submenu: buildRecentSubmenu(recentItems, converter, onToast) },
-      { label: '打开秒贴工作台...', click: () => onShowWindow() },
-      { label: '打开文件保存目录', click: () => shell.openPath(store.outputDir) },
+      { label: '最近记录', submenu: buildRecentSubmenu(recentItems, converter, onToast) },
+      { label: '打开主窗口...', click: () => onShowWindow() },
+      { label: '打开保存目录', click: () => shell.openPath(store.outputDir) },
       { type: 'separator' },
-      { label: `退出${APP_NAME}`, click: () => onQuit() }
+      { label: `退出${APP_SHORT_NAME}`, click: () => onQuit() }
     ]);
 
     tray.setContextMenu(menu);

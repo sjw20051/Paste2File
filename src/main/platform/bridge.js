@@ -37,15 +37,14 @@ function getWinScriptPath() {
   return path.join(resolveNativeDir(), 'win', 'clipboard-paste.ps1');
 }
 
-function extractLastJson(output, fallback) {
-  const lines = String(output || '').trim().split(/\r?\n/).reverse();
-  for (const line of lines) {
+function parseTrailingJson(output, fallback) {
+  const lines = String(output || '').trim().split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
     if (!line.startsWith('{')) continue;
     try {
       return JSON.parse(line);
-    } catch {
-      continue;
-    }
+    } catch {}
   }
   return fallback;
 }
@@ -54,7 +53,7 @@ async function invokeMacHelper(args) {
   const binPath = getMacHelperPath();
   if (!fs.existsSync(binPath)) return null;
   const { stdout } = await execFileAsync(binPath, args);
-  return extractLastJson(stdout, { ok: false, copied: false, pasted: false, accessibility: false });
+  return parseTrailingJson(stdout, { ok: false, copied: false, pasted: false, accessibility: false });
 }
 
 async function copyFileViaJxa(filePath) {
@@ -68,12 +67,11 @@ async function copyFileViaJxa(filePath) {
   ].join(' ');
 
   const { stdout } = await execFileAsync('osascript', ['-l', 'JavaScript', '-e', script]);
-  return extractLastJson(stdout, { ok: false, copied: false, pasted: false, accessibility: false });
+  return parseTrailingJson(stdout, { ok: false, copied: false, pasted: false, accessibility: false });
 }
 
 async function invokeWinBridge(action, filePath) {
-  const scriptPath = getWinScriptPath();
-  // Windows 命令行对中文和空格转义容易受代码页影响，统一通过 UTF-8 Base64 传路径
+  // Pass file paths as UTF-8 Base64 so CJK characters and spaces survive Windows console codepages
   const encodedPath = Buffer.from(filePath, 'utf8').toString('base64');
   const args = [
     '-NoProfile',
@@ -84,14 +82,14 @@ async function invokeWinBridge(action, filePath) {
     '-WindowStyle',
     'Hidden',
     '-File',
-    scriptPath,
+    getWinScriptPath(),
     '-Action',
     action,
     '-FilePathBase64',
     encodedPath
   ];
   const { stdout } = await execFileAsync('powershell.exe', args);
-  return extractLastJson(stdout, { ok: false, copied: false, pasted: false, reason: 'PARSE_ERROR' });
+  return parseTrailingJson(stdout, { ok: false, copied: false, pasted: false, reason: 'PARSE_ERROR' });
 }
 
 async function runFileBridge(action, filePath) {
@@ -111,7 +109,7 @@ async function checkMacAccessibility() {
     const res = await invokeMacHelper(['check-accessibility']);
     if (res) return Boolean(res.accessibility);
   } catch (err) {
-    console.warn('[bridge] mac-helper 权限检测失败，回退至 Electron 接口:', err.message);
+    console.warn('[bridge] mac-helper accessibility check failed, falling back to Electron:', err.message);
   }
 
   if (!process.versions.electron) return false;
@@ -133,11 +131,11 @@ async function openMacAccessibilitySettings() {
   }
 }
 
-async function copyFileToClipboard(filePath) {
+function copyFileToClipboard(filePath) {
   return runFileBridge('copy-file', filePath);
 }
 
-async function copyFileAndPaste(filePath, { autoPaste = true } = {}) {
+function copyFileAndPaste(filePath, { autoPaste = true } = {}) {
   return runFileBridge(autoPaste ? 'copy-and-paste' : 'copy-file', filePath);
 }
 
@@ -146,7 +144,7 @@ async function inspectMacPasteboard() {
   const binPath = getMacHelperPath();
   if (!fs.existsSync(binPath)) return null;
   const { stdout } = await execFileAsync(binPath, ['inspect-pasteboard']);
-  return extractLastJson(stdout, null);
+  return parseTrailingJson(stdout, null);
 }
 
 module.exports = {

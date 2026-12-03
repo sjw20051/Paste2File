@@ -1,74 +1,21 @@
 const bridge = window.desktopBridge;
 const views = window.DesktopViews;
+const chrome = window.WorkspaceChrome;
+const { els, syncSegment, readStorage, writeStorage, removeStorage } = window.RendererDom;
 
 const DRAFT_STORAGE_KEY = 'miaotie_workspace_draft_v1';
-const SPLIT_STORAGE_KEY = 'miaotie_split_ratio_v1';
 
-const storage = {
-  get(key) {
-    try {
-      return window.localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key, value) {
-    try {
-      window.localStorage.setItem(key, value);
-      return true;
-    } catch {
-      return false;
-    }
-  },
-  remove(key) {
-    try {
-      window.localStorage.removeItem(key);
-    } catch {
-      // ignore quota/security errors
-    }
-  }
+const TAB_TITLES = {
+  workspace: '工作台',
+  templates: '排版与脱敏',
+  batch: '批量合订',
+  history: '历史记录',
+  system: '设置与关于'
 };
-
-const domCache = Object.create(null);
-const els = new Proxy(domCache, {
-  get(target, prop) {
-    if (typeof prop !== 'string') return target[prop];
-    if (!(prop in target)) target[prop] = document.getElementById(prop);
-    return target[prop];
-  }
-});
-
-const state = {
-  latest: null,
-  activeTab: 'workspace',
-  capturedHtml: '',
-  capturedImages: [],
-  editedHtml: '',
-  visualEditEnabled: false,
-  docOverrides: {
-    customTitle: '',
-    subtitle: '',
-    customHeader: '',
-    customWatermark: '',
-    showMeta: null,
-    showFooter: true
-  },
-  editingHistoryTarget: null,
-  justPastedRich: false,
-  batchFiles: [],
-  batchMode: 'single',
-  previewZoom: 'fit',
-  historyFilter: { keyword: '', format: 'all' }
-};
-
-let toastTimer = null;
-let previewTimer = null;
-let draftTimer = null;
-let previewSeq = 0;
 
 const MARKDOWN_SNIPPETS = {
   table: {
-    text: '\n| 指标 | 当前方案 | 优化后方案 |\n| --- | --- | --- |\n| 耗时 | 120ms | 38ms |\n| 准确率 | 92.4% | 98.1% |\n',
+    text: '\n| 指标 | 当前方案 | 调整后方案 |\n| --- | --- | --- |\n| 耗时 | 120ms | 38ms |\n| 准确率 | 92.4% | 98.1% |\n',
     selectOffset: [3, 5]
   },
   code: {
@@ -93,14 +40,6 @@ const MARKDOWN_SNIPPETS = {
   }
 };
 
-const TAB_TITLES = {
-  workspace: '工作台',
-  templates: '排版与脱敏',
-  batch: '批量合订',
-  history: '历史记录',
-  system: '设置与关于'
-};
-
 const CHECKBOX_BINDINGS = [
   ['chkPreserveRich', 'preserveRichFormat'],
   ['chkDetectDialogue', 'detectDialogue'],
@@ -122,44 +61,34 @@ const REDACT_RULE_BINDINGS = [
   ['chkRuleIpv4', 'ipv4']
 ];
 
-const visualEditor = window.createVisualEditor({
-  els,
-  state,
-  showToast,
-  resetPlayground,
-  schedulePreview,
-  scheduleDraftSave
-});
+let toastTimer = null;
+let previewTimer = null;
+let draftTimer = null;
+let undoBannerTimer = null;
+let lastUndoSnapshot = null;
+let previewSeq = 0;
+let dragDepth = 0;
 
-const batchHistory = window.createBatchHistory({
-  els,
-  state,
-  bridge,
-  views,
-  showToast,
-  withButtonLock,
-  syncSegment,
-  switchTab,
-  renderState,
-  saveSetting,
-  resetPlayground,
-  refreshAttachments,
-  updateCounter,
-  schedulePreview
-});
-
-const commandPalette = window.createCommandPalette({
-  els,
-  state,
-  bridge,
-  storage,
-  saveSetting,
-  switchTab,
-  renderState,
-  showToast,
-  restoreHistoryItemToWorkspace: batchHistory.restoreHistoryItemToWorkspace,
-  getEffectiveShowMeta: visualEditor.getEffectiveShowMeta
-});
+let latestState = null;
+let activeTab = 'workspace';
+let capturedHtml = '';
+let capturedImages = [];
+let editedDocumentHtml = '';
+let visualEditEnabled = false;
+let docOverrides = {
+  customTitle: '',
+  subtitle: '',
+  customHeader: '',
+  customWatermark: '',
+  showMeta: null,
+  showFooter: true
+};
+let editingHistoryTarget = null;
+let justPastedRich = false;
+let batchFiles = [];
+let batchMode = 'single';
+let previewZoom = 'fit';
+let historyFilter = { keyword: '', format: 'all' };
 
 function showToast(type, message) {
   if (!message) return;
@@ -171,27 +100,27 @@ function showToast(type, message) {
 
 function updateCounter() {
   const count = els.playgroundInput.value.replace(/\s/g, '').length;
-  const imgPart = state.capturedImages.length ? ` · ${state.capturedImages.length} 图` : '';
+  const imgPart = capturedImages.length ? ` · ${capturedImages.length} 图` : '';
   els.charCounter.textContent = `${count.toLocaleString('zh-CN')} 字${imgPart}`;
 }
 
 function refreshAttachments() {
-  views.renderRichAttachments(els, state.capturedHtml, state.capturedImages, {
+  views.renderRichAttachments(els, capturedHtml, capturedImages, {
     onCaption: (index, caption) => {
-      if (!state.capturedImages[index]) return;
-      state.capturedImages[index] = { ...state.capturedImages[index], caption };
+      if (!capturedImages[index]) return;
+      capturedImages[index] = { ...capturedImages[index], caption };
       schedulePreview();
     },
     onMove: (index, delta) => {
       const target = index + delta;
-      if (target < 0 || target >= state.capturedImages.length) return;
-      const [moved] = state.capturedImages.splice(index, 1);
-      state.capturedImages.splice(target, 0, moved);
+      if (target < 0 || target >= capturedImages.length) return;
+      const [moved] = capturedImages.splice(index, 1);
+      capturedImages.splice(target, 0, moved);
       refreshAttachments();
       schedulePreview(true);
     },
     onRemove: (index) => {
-      state.capturedImages.splice(index, 1);
+      capturedImages.splice(index, 1);
       refreshAttachments();
       updateCounter();
       schedulePreview(true);
@@ -199,44 +128,240 @@ function refreshAttachments() {
   });
 }
 
+function getEffectiveShowMeta() {
+  if (typeof docOverrides.showMeta === 'boolean') return docOverrides.showMeta;
+  return Boolean(latestState?.settings?.showDocMeta);
+}
+
+function getNormalizedDocOverrides() {
+  return {
+    customTitle: String(docOverrides.customTitle || '').trim(),
+    subtitle: String(docOverrides.subtitle || '').trim(),
+    customHeader: String(docOverrides.customHeader || '').trim(),
+    customWatermark: String(docOverrides.customWatermark || '').trim(),
+    showMeta: getEffectiveShowMeta(),
+    metaExplicit: typeof docOverrides.showMeta === 'boolean',
+    showFooter: docOverrides.showFooter !== false
+  };
+}
+
+function hasCustomDocOverrides() {
+  const ov = getNormalizedDocOverrides();
+  const defaultMeta = Boolean(latestState?.settings?.showDocMeta);
+  return Boolean(
+    ov.customTitle ||
+    ov.subtitle ||
+    ov.customHeader ||
+    ov.customWatermark ||
+    ov.showMeta !== defaultMeta ||
+    !ov.showFooter
+  );
+}
+
+function syncDocMetaInputsFromState() {
+  const ov = getNormalizedDocOverrides();
+  if (els.inpDocCustomTitle && document.activeElement !== els.inpDocCustomTitle) els.inpDocCustomTitle.value = ov.customTitle;
+  if (els.inpDocSubtitle && document.activeElement !== els.inpDocSubtitle) els.inpDocSubtitle.value = ov.subtitle;
+  if (els.inpDocCustomHeader && document.activeElement !== els.inpDocCustomHeader) els.inpDocCustomHeader.value = ov.customHeader;
+  if (els.inpDocCustomWatermark && document.activeElement !== els.inpDocCustomWatermark) els.inpDocCustomWatermark.value = ov.customWatermark;
+  if (els.chkDocShowMeta) els.chkDocShowMeta.checked = ov.showMeta;
+  if (els.chkDocShowFooter) els.chkDocShowFooter.checked = ov.showFooter;
+  if (els.btnQuickToggleMeta) {
+    els.btnQuickToggleMeta.classList.toggle('active', ov.showMeta);
+    els.btnQuickToggleMeta.setAttribute('aria-pressed', String(ov.showMeta));
+    els.btnQuickToggleMeta.textContent = ov.showMeta ? '已加信息' : '+ 附加信息';
+  }
+  if (els.btnDocMetaPopover) els.btnDocMetaPopover.classList.toggle('active', hasCustomDocOverrides());
+}
+
+function syncVisualEditUi() {
+  const isDirty = Boolean(editedDocumentHtml);
+  if (els.btnToggleVisualEdit) {
+    els.btnToggleVisualEdit.classList.toggle('active', visualEditEnabled || isDirty);
+    els.btnToggleVisualEdit.setAttribute('aria-pressed', String(visualEditEnabled));
+    els.btnToggleVisualEdit.textContent = visualEditEnabled ? '精修中' : (isDirty ? '已精修' : '精修成稿');
+  }
+  if (els.visualEditBar) {
+    els.visualEditBar.classList.toggle('hidden', !visualEditEnabled);
+  }
+  if (els.visualEditStateBadge) {
+    els.visualEditStateBadge.textContent = isDirty
+      ? '已精修 · 导出将采用右侧终稿'
+      : '点击右侧任意文字或表格即可直接修改';
+    els.visualEditStateBadge.classList.toggle('is-dirty', isDirty);
+  }
+  if (els.btnResetVisualEdits) {
+    els.btnResetVisualEdits.classList.toggle('hidden', !isDirty);
+  }
+}
+
+function hideUndoBanner() {
+  clearTimeout(undoBannerTimer);
+  if (els.undoBanner) els.undoBanner.classList.add('hidden');
+}
+
+function saveUndoSnapshot(reasonLabel) {
+  const text = els.playgroundInput ? els.playgroundInput.value : '';
+  const customFileName = els.inpCustomFileName ? els.inpCustomFileName.value : '';
+  if (!text && !capturedHtml && !editedDocumentHtml && capturedImages.length === 0) return;
+
+  lastUndoSnapshot = {
+    text,
+    html: capturedHtml,
+    editedHtml: editedDocumentHtml,
+    images: capturedImages.map((img) => ({ ...img })),
+    customFileName,
+    docOverrides: { ...docOverrides },
+    overwriteTarget: editingHistoryTarget ? { ...editingHistoryTarget } : null
+  };
+
+  if (els.undoBanner && els.undoBannerText) {
+    els.undoBannerText.textContent = reasonLabel || '已留存最近快照，可随时恢复';
+    els.undoBanner.classList.remove('hidden');
+    clearTimeout(undoBannerTimer);
+    undoBannerTimer = setTimeout(hideUndoBanner, 12000);
+  }
+}
+
+function restoreUndoSnapshot() {
+  if (!lastUndoSnapshot) return;
+  const snap = lastUndoSnapshot;
+  lastUndoSnapshot = null;
+  hideUndoBanner();
+  resetPlayground(snap.text, snap.html, snap.images, snap.customFileName, {
+    editedHtml: snap.editedHtml,
+    docOverrides: snap.docOverrides,
+    overwriteTarget: snap.overwriteTarget
+  });
+  showToast('success', '已恢复上一次内容');
+}
+
+function syncOverwriteBannerUi() {
+  if (!els.overwriteBanner) return;
+  if (!editingHistoryTarget || !editingHistoryTarget.filePath) {
+    els.overwriteBanner.classList.add('hidden');
+    return;
+  }
+  els.overwriteTargetName.textContent = editingHistoryTarget.fileName || '历史文档';
+  els.overwriteBanner.classList.remove('hidden');
+}
+
+function applyVisualEditToIframe() {
+  const frame = els.livePreviewFrame;
+  if (!frame) return;
+  let doc;
+  try {
+    doc = frame.contentDocument;
+  } catch {
+    return;
+  }
+  if (!doc || !doc.body) return;
+
+  doc.body.classList.toggle('is-editing-doc', visualEditEnabled);
+  const editableNodes = [
+    doc.querySelector('[data-editable-root]'),
+    doc.querySelector('[data-editable-title]'),
+    doc.querySelector('[data-editable-subtitle]')
+  ].filter(Boolean);
+
+  editableNodes.forEach((node) => {
+    node.setAttribute('contenteditable', visualEditEnabled ? 'true' : 'false');
+    node.setAttribute('spellcheck', 'false');
+  });
+
+  if (visualEditEnabled && !doc.body.dataset.miaotieBound) {
+    doc.body.dataset.miaotieBound = '1';
+    const captureChanges = () => {
+      const latestRoot = doc.querySelector('[data-editable-root]');
+      if (latestRoot) editedDocumentHtml = latestRoot.innerHTML;
+      const latestTitle = doc.querySelector('[data-editable-title]');
+      if (latestTitle && latestTitle.textContent.trim()) {
+        docOverrides.customTitle = latestTitle.textContent.trim().slice(0, 80);
+        syncDocMetaInputsFromState();
+        if (els.previewTitleHint) els.previewTitleHint.textContent = docOverrides.customTitle;
+      }
+      const latestSub = doc.querySelector('[data-editable-subtitle]');
+      if (latestSub) {
+        docOverrides.subtitle = latestSub.textContent.trim().slice(0, 120);
+        syncDocMetaInputsFromState();
+      }
+      syncVisualEditUi();
+      scheduleDraftSave();
+    };
+    doc.body.addEventListener('input', captureChanges);
+    doc.body.addEventListener('keyup', (e) => {
+      if ((e.metaKey || e.ctrlKey) && ['b', 'i', 'u', 'z', 'y'].includes(e.key.toLowerCase())) {
+        setTimeout(captureChanges, 20);
+      }
+    });
+  }
+}
+
+function execVisualFormatCommand(cmd) {
+  const frame = els.livePreviewFrame;
+  if (!frame || !visualEditEnabled) return;
+  let doc;
+  try {
+    doc = frame.contentDocument;
+  } catch {
+    return;
+  }
+  if (!doc) return;
+
+  if (cmd === 'highlight') {
+    doc.execCommand('hiliteColor', false, '#fef08a');
+  } else if (cmd === 'h2' || cmd === 'h3' || cmd === 'p' || cmd === 'blockquote') {
+    doc.execCommand('formatBlock', false, `<${cmd}>`);
+  } else if (cmd === 'hr') {
+    doc.execCommand('insertHorizontalRule', false, null);
+  } else {
+    doc.execCommand(cmd, false, null);
+  }
+
+  const latestRoot = doc.querySelector('[data-editable-root]');
+  if (latestRoot) {
+    editedDocumentHtml = latestRoot.innerHTML;
+    syncVisualEditUi();
+    scheduleDraftSave();
+  }
+}
+
 function scheduleDraftSave() {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => {
     const text = els.playgroundInput.value || '';
     const customFileName = els.inpCustomFileName ? els.inpCustomFileName.value.trim() : '';
-    if (!text.trim() && !state.capturedHtml && !state.editedHtml && !customFileName && !visualEditor.hasCustomDocOverrides()) {
-      storage.remove(DRAFT_STORAGE_KEY);
+    if (!text.trim() && !capturedHtml && !editedDocumentHtml && !customFileName && !hasCustomDocOverrides()) {
+      removeStorage(DRAFT_STORAGE_KEY);
       if (els.draftSavedHint) els.draftSavedHint.classList.add('hidden');
       return;
     }
+
     const payload = {
       text: text.slice(0, 200000),
-      html: state.capturedHtml && state.capturedHtml.length <= 120000 ? state.capturedHtml : '',
-      editedHtml: state.editedHtml && state.editedHtml.length <= 120000 ? state.editedHtml : '',
+      html: capturedHtml && capturedHtml.length <= 120000 ? capturedHtml : '',
+      editedHtml: editedDocumentHtml && editedDocumentHtml.length <= 120000 ? editedDocumentHtml : '',
       customFileName,
-      docOverrides: visualEditor.getNormalizedDocOverrides(),
+      docOverrides: getNormalizedDocOverrides(),
       updatedAt: Date.now()
     };
-    if (storage.set(DRAFT_STORAGE_KEY, JSON.stringify(payload)) && els.draftSavedHint) {
-      els.draftSavedHint.classList.remove('hidden');
-    }
+    writeStorage(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+    if (els.draftSavedHint) els.draftSavedHint.classList.remove('hidden');
   }, 420);
 }
 
 function loadSavedDraft() {
-  const raw = storage.get(DRAFT_STORAGE_KEY);
+  const raw = readStorage(DRAFT_STORAGE_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
     if (parsed && (parsed.text || parsed.html || parsed.customFileName)) return parsed;
-  } catch {
-    return null;
-  }
+  } catch {}
   return null;
 }
 
 function clearSavedDraft() {
-  storage.remove(DRAFT_STORAGE_KEY);
+  removeStorage(DRAFT_STORAGE_KEY);
   if (els.draftSavedHint) els.draftSavedHint.classList.add('hidden');
 }
 
@@ -246,39 +371,39 @@ function schedulePreview(immediate = false) {
 }
 
 async function runPreviewNow() {
-  const currentSeq = ++previewSeq;
+  const seq = ++previewSeq;
   try {
-    const ov = visualEditor.getNormalizedDocOverrides();
+    const ov = getNormalizedDocOverrides();
     const res = await bridge.renderPreview({
       text: els.playgroundInput.value,
-      html: state.capturedHtml,
-      editedHtml: state.editedHtml,
-      images: state.capturedImages,
+      html: capturedHtml,
+      editedHtml: editedDocumentHtml,
+      images: capturedImages,
       customFileName: els.inpCustomFileName ? els.inpCustomFileName.value.trim() : '',
       docOverrides: ov
     });
-    if (currentSeq !== previewSeq || !res) return;
-    views.renderAnalysisMetrics(els, res.analysis, Boolean(state.latest?.settings?.redactEnabled));
+    if (seq !== previewSeq || !res) return;
+    views.renderAnalysisMetrics(els, res.analysis, Boolean(latestState?.settings?.redactEnabled));
     const displayTitle = ov.customTitle || (els.inpCustomFileName ? els.inpCustomFileName.value.trim() : '');
     if (displayTitle) els.previewTitleHint.textContent = displayTitle;
-    if (state.editedHtml) els.detectedModeBadge.textContent = '精修成稿';
+    if (editedDocumentHtml) els.detectedModeBadge.textContent = '精修成稿';
     els.livePreviewFrame.srcdoc = res.html || '';
   } catch (err) {
-    console.warn('[preview] 实时预览刷新失败:', err);
+    console.warn('[preview] render failed:', err);
   }
 }
 
 function resetPlayground(text = '', html = '', images = [], customFileName = '', options = {}) {
-  state.capturedHtml = html;
-  state.capturedImages = (images || []).map((img, i) => (
+  capturedHtml = html;
+  capturedImages = (images || []).map((img, i) => (
     typeof img === 'string' ? { src: img, caption: `图片 ${i + 1}` } : { src: img.src, caption: img.caption || '' }
   ));
-  state.editedHtml = String(options.editedHtml || '');
+  editedDocumentHtml = String(options.editedHtml || '');
   const incomingOv = options.docOverrides && typeof options.docOverrides === 'object' ? options.docOverrides : {};
   const restoredShowMeta = incomingOv.metaExplicit === true && typeof incomingOv.showMeta === 'boolean'
     ? incomingOv.showMeta
     : (incomingOv.showMeta === false ? false : null);
-  state.docOverrides = {
+  docOverrides = {
     customTitle: String(incomingOv.customTitle || ''),
     subtitle: String(incomingOv.subtitle || ''),
     customHeader: String(incomingOv.customHeader || ''),
@@ -287,19 +412,18 @@ function resetPlayground(text = '', html = '', images = [], customFileName = '',
     showFooter: incomingOv.showFooter !== false
   };
   if (!options.keepOverwriteTarget) {
-    state.editingHistoryTarget = options.overwriteTarget || null;
+    editingHistoryTarget = options.overwriteTarget || null;
   }
-  state.justPastedRich = false;
+  justPastedRich = false;
   els.playgroundInput.value = text;
   if (els.inpCustomFileName) els.inpCustomFileName.value = customFileName || '';
-
-  visualEditor.syncDocMetaInputsFromState();
-  visualEditor.syncVisualEditUi();
-  visualEditor.syncOverwriteBannerUi();
+  syncDocMetaInputsFromState();
+  syncVisualEditUi();
+  syncOverwriteBannerUi();
   refreshAttachments();
   updateCounter();
   schedulePreview(true);
-  if (text || html || state.editedHtml || customFileName || visualEditor.hasCustomDocOverrides()) {
+  if (text || html || editedDocumentHtml || customFileName || hasCustomDocOverrides()) {
     scheduleDraftSave();
   } else {
     clearSavedDraft();
@@ -307,13 +431,13 @@ function resetPlayground(text = '', html = '', images = [], customFileName = '',
 }
 
 function applyPreviewZoom(mode) {
-  state.previewZoom = mode || 'fit';
-  syncSegment(els.previewZoomSegment, state.previewZoom, '.zoom-opt');
+  previewZoom = mode || 'fit';
+  syncSegment(els.previewZoomSegment, previewZoom, '.zoom-opt');
   if (!els.paperViewport) return;
-  const naturalWidth = state.latest?.settings?.pdfStyle === 'a4' ? 820 : 520;
+  const naturalWidth = latestState?.settings?.pdfStyle === 'a4' ? 820 : 520;
   els.paperViewport.style.setProperty('--paper-natural-w', `${naturalWidth}px`);
-  els.paperViewport.classList.toggle('zoom-100', state.previewZoom === '100');
-  els.paperViewport.classList.toggle('zoom-125', state.previewZoom === '125');
+  els.paperViewport.classList.toggle('zoom-100', previewZoom === '100');
+  els.paperViewport.classList.toggle('zoom-125', previewZoom === '125');
 }
 
 function insertSnippetAtCursor(key) {
@@ -331,57 +455,11 @@ function insertSnippetAtCursor(key) {
   scheduleDraftSave();
 }
 
-function bindSplitResizer() {
-  if (!els.splitResizer || !els.splitCanvas) return;
-  const saved = Number(storage.get(SPLIT_STORAGE_KEY));
-  if (saved >= 32 && saved <= 68) {
-    els.splitCanvas.style.setProperty('--split-left', `${saved}%`);
-  }
-
-  let dragging = false;
-
-  els.splitResizer.addEventListener('mousedown', (e) => {
-    e.preventDefault();
-    dragging = true;
-    els.splitCanvas.classList.add('is-resizing');
-    document.body.style.cursor = 'col-resize';
-  });
-
-  window.addEventListener('mousemove', (e) => {
-    if (!dragging) return;
-    const rect = els.splitCanvas.getBoundingClientRect();
-    if (!rect.width) return;
-    const pct = Math.min(68, Math.max(32, ((e.clientX - rect.left) / rect.width) * 100));
-    els.splitCanvas.style.setProperty('--split-left', `${pct.toFixed(2)}%`);
-  });
-
-  window.addEventListener('mouseup', () => {
-    if (!dragging) return;
-    dragging = false;
-    els.splitCanvas.classList.remove('is-resizing');
-    document.body.style.cursor = '';
-    const current = parseFloat(els.splitCanvas.style.getPropertyValue('--split-left'));
-    if (!Number.isNaN(current)) storage.set(SPLIT_STORAGE_KEY, current.toFixed(2));
-  });
-
-  els.splitResizer.addEventListener('dblclick', () => {
-    els.splitCanvas.style.setProperty('--split-left', '50%');
-    storage.remove(SPLIT_STORAGE_KEY);
-  });
-}
-
-function syncSegment(container, activeValue, selector = '.seg-opt, .mode-seg') {
-  if (!container) return;
-  container.querySelectorAll(selector).forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.value === activeValue);
-  });
-}
-
 function formatActiveProfile(settings, themes) {
   const themeObj = (themes || []).find((t) => t.id === settings.theme);
   const themeName = themeObj?.name || '苹果简报';
   if (settings.format === 'txt') return 'TXT · UTF-8 BOM';
-  if (settings.format === 'md') return 'Markdown · 反向清洗';
+  if (settings.format === 'md') return 'Markdown · 格式清洗';
   const fmtMap = { pdf: 'PDF', docx: 'Word', png: '长图 PNG', html: 'HTML' };
   const orient = settings.pdfOrientation === 'landscape' ? '横向 ' : '';
   const style = settings.format === 'docx'
@@ -390,47 +468,47 @@ function formatActiveProfile(settings, themes) {
   return `${fmtMap[settings.format] || 'PDF'} · ${style} · ${themeName}`;
 }
 
-function renderState(appState) {
-  state.latest = appState;
-  const { settings } = appState;
+function renderState(state) {
+  latestState = state;
+  const { settings } = state;
 
-  document.documentElement.dataset.theme = appState.effectiveColorScheme === 'dark' ? 'dark' : 'light';
-  document.body.classList.toggle('platform-win', !appState.isMac);
+  document.documentElement.dataset.theme = state.effectiveColorScheme === 'dark' ? 'dark' : 'light';
+  document.body.classList.toggle('platform-win', !state.isMac);
 
-  els.brandShortName.textContent = appState.appShortName || '秒贴';
-  els.brandAppName.textContent = appState.appName || '秒贴长文智能转档软件';
-  els.brandVersionTag.textContent = appState.appVersion || 'V1.0';
-  els.hotkeyBadge.textContent = appState.shortcutLabel.replace(/\s*\+\s*/g, '');
-  els.inlineHotkeyText.textContent = appState.shortcutLabel;
-  els.trayLocationHint.textContent = appState.isMac ? '顶部菜单栏' : '系统托盘';
+  els.brandShortName.textContent = state.appShortName || '秒贴';
+  els.brandAppName.textContent = state.appName || '秒贴长文智能转档软件';
+  els.brandVersionTag.textContent = state.appVersion || 'V1.0';
+  els.hotkeyBadge.textContent = state.shortcutLabel.replace(/\s*\+\s*/g, '');
+  els.inlineHotkeyText.textContent = state.shortcutLabel;
+  els.trayLocationHint.textContent = state.isMac ? '顶部菜单栏' : '系统托盘';
 
-  const profileSummary = formatActiveProfile(settings, appState.themes);
+  const profileSummary = formatActiveProfile(settings, state.themes);
   els.activeProfileBadge.textContent = profileSummary;
   els.batchActiveSpec.textContent = profileSummary;
-  const currentThemeObj = (appState.themes || []).find((t) => t.id === settings.theme) || (appState.themes || [])[0];
+  const currentThemeObj = (state.themes || []).find((t) => t.id === settings.theme) || (state.themes || [])[0];
   if (els.activeThemeDot && currentThemeObj) {
     els.activeThemeDot.style.background = currentThemeObj.accent || '#0071E3';
   }
-  if (els.popoverThemeCount && appState.themes) {
-    els.popoverThemeCount.textContent = `${appState.themes.length} 套`;
+  if (els.popoverThemeCount && state.themes) {
+    els.popoverThemeCount.textContent = `${state.themes.length} 套`;
   }
 
   els.chkQuickRedact.checked = Boolean(settings.redactEnabled);
   const toggleEl = els.chkQuickRedact.closest('.redact-pill-toggle');
   if (toggleEl) toggleEl.classList.toggle('active', Boolean(settings.redactEnabled));
   els.quickRedactLabel.textContent = settings.redactEnabled ? '隐私脱敏已开' : '隐私脱敏';
-  if (els.cmdKbdHint) els.cmdKbdHint.textContent = appState.isMac ? '⌘K' : 'Ctrl K';
+  if (els.cmdKbdHint) els.cmdKbdHint.textContent = state.isMac ? '⌘K' : 'Ctrl K';
   if (els.railThemeLabel) {
-    const themeLabelMap = { system: '自动', light: '浅色', dark: '深色' };
-    els.railThemeLabel.textContent = themeLabelMap[settings.appearance] || '自动';
+    const labelMap = { system: '自动', light: '浅色', dark: '深色' };
+    els.railThemeLabel.textContent = labelMap[settings.appearance] || '自动';
   }
 
-  els.shortcutAlert.classList.toggle('hidden', !appState.shortcutError);
-  if (appState.shortcutError) els.shortcutAlertText.textContent = appState.shortcutError;
+  els.shortcutAlert.classList.toggle('hidden', !state.shortcutError);
+  if (state.shortcutError) els.shortcutAlertText.textContent = state.shortcutError;
 
-  const needsAccessibility = appState.isMac && settings.autoPaste && !appState.accessibilityTrusted;
+  const needsAccessibility = state.isMac && settings.autoPaste && !state.accessibilityTrusted;
   els.accessibilityBanner.classList.toggle('hidden', !needsAccessibility);
-  els.accessibilityOkBadge.classList.toggle('hidden', !(appState.isMac && appState.accessibilityTrusted));
+  els.accessibilityOkBadge.classList.toggle('hidden', !(state.isMac && state.accessibilityTrusted));
 
   syncSegment(els.appearanceSegment, settings.appearance || 'system');
   syncSegment(els.formatSegment, settings.format);
@@ -444,7 +522,7 @@ function renderState(appState) {
     if (row) row.style.opacity = visualAlpha;
   });
   els.quickStyleSegment.style.opacity = (settings.format === 'pdf' || settings.format === 'png' || settings.format === 'html') ? '1' : '0.35';
-  applyPreviewZoom(state.previewZoom);
+  applyPreviewZoom(previewZoom);
 
   for (const [elKey, settingKey] of CHECKBOX_BINDINGS) {
     els[elKey].checked = Boolean(settings[settingKey]);
@@ -461,9 +539,9 @@ function renderState(appState) {
   els.selFilenamePattern.value = settings.filenamePattern || 'title_time';
   els.selGuardMinChars.value = String(settings.clipboardGuardMinChars || 400);
   els.selCleanupDays.value = String(settings.cleanupDays);
-  els.outputDirText.textContent = appState.outputDir;
+  els.outputDirText.textContent = state.outputDir;
   if (els.btnResetOutputDir) {
-    els.btnResetOutputDir.classList.toggle('hidden', !appState.isCustomOutputDir);
+    els.btnResetOutputDir.classList.toggle('hidden', !state.isCustomOutputDir);
   }
 
   if (document.activeElement !== els.inpHeaderText) els.inpHeaderText.value = settings.headerText || '';
@@ -472,7 +550,7 @@ function renderState(appState) {
   if (document.activeElement !== els.txtCustomRedactTerms) els.txtCustomRedactTerms.value = settings.customRedactTerms || '';
   els.inpFilenamePrefix.disabled = settings.filenamePattern !== 'prefix_title';
 
-  views.renderTemplates(els.templateGrid, appState.templates, appState.themes, {
+  views.renderTemplates(els.templateGrid, state.templates, state.themes, {
     onApply: async (id, name) => {
       const res = await bridge.applyTemplate(id);
       if (res.ok && res.state) {
@@ -489,7 +567,7 @@ function renderState(appState) {
     }
   });
 
-  const selectThemeWithTransition = async (themeId) => {
+  const selectTheme = async (themeId) => {
     if (els.paperSheet) {
       els.paperSheet.classList.add('is-refreshing');
       setTimeout(() => els.paperSheet && els.paperSheet.classList.remove('is-refreshing'), 210);
@@ -497,18 +575,53 @@ function renderState(appState) {
     await saveSetting({ theme: themeId }, true);
   };
 
-  views.renderThemeGrid(els.themeGrid, appState.themes, settings.theme, selectThemeWithTransition, false);
-  views.renderThemeGrid(els.quickThemeGrid, appState.themes, settings.theme, async (theme) => {
-    await selectThemeWithTransition(theme);
-    const chosen = (appState.themes || []).find((t) => t.id === theme);
+  views.renderThemeGrid(els.themeGrid, state.themes, settings.theme, selectTheme, false);
+  views.renderThemeGrid(els.quickThemeGrid, state.themes, settings.theme, async (theme) => {
+    await selectTheme(theme);
+    const chosen = (state.themes || []).find((t) => t.id === theme);
     if (chosen) showToast('success', `已切换主题：${chosen.name}`);
   }, true);
-  views.renderShortcuts(els.shortcutOptions, appState, (shortcut) => saveSetting({ shortcut }));
-  views.renderStats(els, appState.stats);
-
-  visualEditor.syncDocMetaInputsFromState();
-  batchHistory.renderHistorySection();
+  views.renderShortcuts(els.shortcutOptions, state, (shortcut) => saveSetting({ shortcut }));
+  views.renderStats(els, state.stats);
+  syncDocMetaInputsFromState();
+  renderHistorySection();
   schedulePreview();
+}
+
+function restoreHistoryItemToWorkspace(item) {
+  if (!item || !item.sourceSnapshot) return;
+  const snap = item.sourceSnapshot;
+  const overwriteTarget = item.exists
+    ? { id: item.id, filePath: item.filePath, fileName: item.fileName, format: item.format }
+    : null;
+  resetPlayground(snap.text || '', snap.html || '', [], snap.customFileName || '', {
+    editedHtml: snap.editedHtml || '',
+    docOverrides: snap.docOverrides || {},
+    overwriteTarget
+  });
+  switchTab('workspace');
+  if (item.format && latestState?.settings?.format !== item.format) {
+    saveSetting({ format: item.format }, true);
+  }
+  const note = snap.imageCount > 0 ? '（原附带图片需重新拖入）' : '';
+  showToast('success', `已载入「${item.title || item.fileName}」，可直接修改并覆盖更新${note}`);
+}
+
+function renderHistorySection() {
+  if (!latestState) return;
+  views.renderHistory(els, latestState.history || [], historyFilter, {
+    onRestore: restoreHistoryItemToWorkspace,
+    onCopy: async (filePath) => {
+      const res = await bridge.copyHistoryFile(filePath);
+      showToast(res.ok ? 'success' : 'error', res.message);
+    },
+    onOpen: (filePath) => bridge.openFile(filePath),
+    onReveal: (filePath) => bridge.revealFile(filePath),
+    onDelete: async (id) => {
+      renderState(await bridge.deleteHistoryItem({ id, removeFile: false }));
+      showToast('success', '已移出该条记录');
+    }
+  });
 }
 
 async function refreshDiagnostics() {
@@ -539,7 +652,7 @@ async function withButtonLock(button, task) {
 }
 
 function switchTab(tabKey) {
-  state.activeTab = tabKey;
+  activeTab = tabKey;
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tabKey);
   });
@@ -557,12 +670,12 @@ function handlePlaygroundPaste(event) {
   const html = data.getData('text/html');
   const plain = data.getData('text/plain');
   if (html && (/<table[\s>]/i.test(html) || /<img[\s>]/i.test(html))) {
-    state.capturedHtml = html;
-    state.justPastedRich = Boolean(plain);
+    capturedHtml = html;
+    justPastedRich = Boolean(plain);
     refreshAttachments();
   } else if (plain) {
-    state.capturedHtml = '';
-    state.justPastedRich = false;
+    capturedHtml = '';
+    justPastedRich = false;
     refreshAttachments();
   }
 
@@ -573,13 +686,92 @@ function handlePlaygroundPaste(event) {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        state.capturedImages.push({ src: reader.result, caption: `截图 ${state.capturedImages.length + 1}` });
+        capturedImages.push({ src: reader.result, caption: `截图 ${capturedImages.length + 1}` });
         refreshAttachments();
         updateCounter();
         schedulePreview(true);
       }
     };
     reader.readAsDataURL(file);
+  });
+}
+
+function addFilesToBatchQueue(files) {
+  const existing = new Set(batchFiles.map((f) => f.filePath));
+  let added = 0;
+  for (const file of files || []) {
+    if (!existing.has(file.filePath)) {
+      batchFiles.push(file);
+      existing.add(file.filePath);
+      added++;
+    }
+  }
+  refreshBatchQueueUi();
+  return added;
+}
+
+function bindDragAndDrop() {
+  window.addEventListener('dragenter', (e) => {
+    if (!e.dataTransfer || !e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    dragDepth++;
+    els.dropOverlay.classList.remove('hidden');
+  });
+
+  window.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer || !e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) els.dropOverlay.classList.add('hidden');
+  });
+
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    els.dropOverlay.classList.add('hidden');
+    if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+
+    const res = await bridge.readDroppedFiles(e.dataTransfer.files);
+    if (!res) return;
+
+    if (res.batchCandidates.length > 1 || (activeTab === 'batch' && res.batchCandidates.length > 0)) {
+      const added = addFilesToBatchQueue(res.batchCandidates);
+      switchTab('batch');
+      showToast('success', `已将 ${added} 个文档加入批量队列`);
+      return;
+    }
+
+    let handled = false;
+    if (res.docs.length > 0) {
+      const doc = res.docs[0];
+      capturedHtml = doc.html || '';
+      els.playgroundInput.value = doc.text || '';
+      justPastedRich = false;
+      handled = true;
+      switchTab('workspace');
+      showToast('success', `已载入：${doc.sourceName}`);
+    }
+
+    if (res.images.length > 0) {
+      for (const img of res.images) {
+        capturedImages.push({ src: img.src, caption: img.caption || `图片 ${capturedImages.length + 1}` });
+      }
+      handled = true;
+      switchTab('workspace');
+      showToast('success', `已添加 ${res.images.length} 张图片`);
+    }
+
+    if (handled) {
+      refreshAttachments();
+      updateCounter();
+      schedulePreview(true);
+    } else if (res.skipped.length > 0) {
+      showToast('warn', `暂不支持：${res.skipped.slice(0, 3).join('、')}`);
+    }
   });
 }
 
@@ -606,7 +798,7 @@ function bindSettingControls() {
 
   for (const [elKey, ruleKey] of REDACT_RULE_BINDINGS) {
     els[elKey].addEventListener('change', (e) => {
-      const nextRules = { ...(state.latest?.settings?.redactRules || {}), [ruleKey]: e.target.checked };
+      const nextRules = { ...(latestState?.settings?.redactRules || {}), [ruleKey]: e.target.checked };
       saveSetting({ redactRules: nextRules }, true);
     });
   }
@@ -626,41 +818,326 @@ function bindSettingControls() {
   els.txtCustomRedactTerms.addEventListener('change', (e) => saveSetting({ customRedactTerms: e.target.value }));
 }
 
+function refreshBatchQueueUi() {
+  views.renderBatchQueue(els, batchFiles, {
+    onMove: (index, delta) => {
+      const target = index + delta;
+      if (target < 0 || target >= batchFiles.length) return;
+      const [moved] = batchFiles.splice(index, 1);
+      batchFiles.splice(target, 0, moved);
+      refreshBatchQueueUi();
+    },
+    onRemove: (index) => {
+      batchFiles.splice(index, 1);
+      refreshBatchQueueUi();
+    }
+  });
+}
+
+function bindBatchControls() {
+  els.batchModeSegment.querySelectorAll('.seg-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      batchMode = btn.dataset.value;
+      syncSegment(els.batchModeSegment, batchMode);
+      els.inpMergeTitle.classList.toggle('hidden', batchMode !== 'merge');
+      els.btnRunBatch.textContent = batchMode === 'merge' ? '生成合订本' : '开始转档';
+    });
+  });
+
+  els.btnSelectBatchFiles.addEventListener('click', async () => {
+    const res = await bridge.selectBatchFiles();
+    if (!res || res.canceled || !res.files.length) return;
+    const added = addFilesToBatchQueue(res.files);
+    showToast('success', `已添加 ${added} 个文件`);
+  });
+
+  els.btnClearBatchQueue.addEventListener('click', () => {
+    batchFiles = [];
+    refreshBatchQueueUi();
+    els.batchProgressBox.classList.add('hidden');
+  });
+
+  els.btnRunBatch.addEventListener('click', () => {
+    if (batchFiles.length === 0) {
+      showToast('warn', '请先拖入或添加待处理的文件');
+      return;
+    }
+    els.batchProgressBox.classList.remove('hidden');
+    els.batchProgressFill.style.width = '0%';
+    els.batchProgressPercent.textContent = '0%';
+    els.batchProgressText.textContent = batchMode === 'merge' ? '正在整理合订本…' : '正在准备转档…';
+
+    withButtonLock(els.btnRunBatch, async () => {
+      const summary = await bridge.runBatchConvert({
+        filePaths: batchFiles.map((f) => f.filePath),
+        mergeMode: batchMode === 'merge',
+        mergeTitle: els.inpMergeTitle.value.trim()
+      });
+      if (summary && summary.results) {
+        views.renderBatchResults(els, summary, {
+          onCopy: async (filePath) => {
+            const res = await bridge.copyHistoryFile(filePath);
+            showToast(res.ok ? 'success' : 'error', res.message);
+          },
+          onOpen: (filePath) => bridge.openFile(filePath),
+          onReveal: (filePath) => bridge.revealFile(filePath)
+        });
+      }
+      return summary;
+    });
+  });
+
+  els.btnOpenOutputFromBatch.addEventListener('click', () => bridge.openOutputFolder());
+
+  bridge.onBatchProgress((progress) => {
+    if (!progress || !progress.total) return;
+    const ratio = Math.min(100, Math.round((progress.current / progress.total) * 100));
+    els.batchProgressBox.classList.remove('hidden');
+    els.batchProgressFill.style.width = `${ratio}%`;
+    els.batchProgressPercent.textContent = `${ratio}%`;
+    const verb = progress.status === 'processing' ? '正在处理' : progress.status === 'done' ? '已完成' : '失败';
+    els.batchProgressText.textContent = `(${progress.current}/${progress.total}) ${verb}：${progress.sourceName}`;
+  });
+}
+
+function buildCommandCatalog() {
+  const items = [
+    { group: '快捷操作', title: '立即转档系统剪贴板内容', sub: latestState?.shortcutLabel || '⌘⇧V', run: () => els.btnConvertClipboard.click() },
+    {
+      group: '快捷操作',
+      title: '另存为当前编辑文档（自选桌面或文件夹）',
+      sub: '另存为',
+      run: () => {
+        switchTab('workspace');
+        if (els.btnSaveAsConvert) els.btnSaveAsConvert.click();
+      }
+    },
+    {
+      group: '快捷操作',
+      title: '更改默认导出保存文件夹',
+      sub: '目录设置',
+      run: () => {
+        if (els.btnSelectOutputDir) els.btnSelectOutputDir.click();
+      }
+    },
+    {
+      group: '快捷操作',
+      title: latestState?.settings?.redactEnabled ? '关闭隐私敏感信息脱敏' : '开启隐私敏感信息脱敏',
+      sub: '隐私保护',
+      run: () => saveSetting({ redactEnabled: !latestState?.settings?.redactEnabled })
+    },
+    {
+      group: '快捷操作',
+      title: visualEditEnabled ? '退出右侧成稿精修' : '开启右侧成稿精修（直接修改正文与表格）',
+      sub: '成稿精修',
+      run: () => {
+        switchTab('workspace');
+        if (els.btnToggleVisualEdit) els.btnToggleVisualEdit.click();
+      }
+    },
+    {
+      group: '快捷操作',
+      title: getEffectiveShowMeta() ? '隐藏文档附加信息（时间、字数与版式标签）' : '添加文档附加信息（时间、字数与版式标签）',
+      sub: '附加信息',
+      run: () => {
+        switchTab('workspace');
+        if (els.btnQuickToggleMeta) els.btnQuickToggleMeta.click();
+      }
+    },
+    {
+      group: '快捷操作',
+      title: '定制单篇文档信息（标题 / 作者署名 / 页眉水印）',
+      sub: '文档信息',
+      run: () => {
+        switchTab('workspace');
+        if (els.btnDocMetaPopover) els.btnDocMetaPopover.click();
+      }
+    },
+    { group: '快捷操作', title: '切换到：工作台', sub: '导航', run: () => switchTab('workspace') },
+    { group: '快捷操作', title: '切换到：排版与脱敏', sub: '导航', run: () => switchTab('templates') },
+    { group: '快捷操作', title: '切换到：批量合订', sub: '导航', run: () => switchTab('batch') },
+    { group: '快捷操作', title: '切换到：历史记录', sub: '导航', run: () => switchTab('history') },
+    { group: '快捷操作', title: '切换到：设置与关于', sub: '导航', run: () => switchTab('system') },
+    { group: '快捷操作', title: '切换外观：浅色模式', sub: '外观', run: () => saveSetting({ appearance: 'light' }, true) },
+    { group: '快捷操作', title: '切换外观：深色模式', sub: '外观', run: () => saveSetting({ appearance: 'dark' }, true) },
+    { group: '快捷操作', title: '切换外观：跟随系统', sub: '外观', run: () => saveSetting({ appearance: 'system' }, true) },
+    { group: '输出格式', title: '切换格式为 PDF 文档 (.pdf)', sub: 'PDF', run: () => saveSetting({ format: 'pdf' }, true) },
+    { group: '输出格式', title: '切换格式为 Word (.docx)', sub: 'Word', run: () => saveSetting({ format: 'docx' }, true) },
+    { group: '输出格式', title: '切换格式为长图 PNG (.png)', sub: 'PNG', run: () => saveSetting({ format: 'png' }, true) },
+    { group: '输出格式', title: '切换格式为离线网页 (.html)', sub: 'HTML', run: () => saveSetting({ format: 'html' }, true) },
+    { group: '输出格式', title: '切换格式为 Markdown (.md)', sub: 'MD', run: () => saveSetting({ format: 'md' }, true) },
+    { group: '输出格式', title: '切换格式为纯文本 (.txt)', sub: 'TXT', run: () => saveSetting({ format: 'txt' }, true) }
+  ];
+
+  (latestState?.themes || []).forEach((theme) => {
+    items.push({
+      group: '排版主题',
+      title: `切换主题：${theme.name}`,
+      sub: theme.tag || '主题',
+      run: async () => {
+        await saveSetting({ theme: theme.id }, true);
+        showToast('success', `已切换文档主题：${theme.name}`);
+      }
+    });
+  });
+
+  (latestState?.templates || []).forEach((tpl) => {
+    items.push({
+      group: '场景模板',
+      title: `套用模板：${tpl.name}`,
+      sub: tpl.badge || '模板',
+      run: async () => {
+        const res = await bridge.applyTemplate(tpl.id);
+        if (res.ok && res.state) {
+          renderState(res.state);
+          showToast('success', `已套用模板：${tpl.name}`);
+        }
+      }
+    });
+  });
+
+  (latestState?.history || []).slice(0, 8).forEach((entry) => {
+    items.push({
+      group: '最近历史',
+      title: entry.fileName || entry.title || '历史文档',
+      sub: entry.sourceSnapshot ? '载入编辑' : (entry.format || '').toUpperCase(),
+      run: () => {
+        if (entry.sourceSnapshot && (entry.sourceSnapshot.text || entry.sourceSnapshot.html || entry.sourceSnapshot.editedHtml)) {
+          restoreHistoryItemToWorkspace(entry);
+        } else if (entry.exists) {
+          bridge.openFile(entry.filePath);
+        }
+      }
+    });
+  });
+
+  return items;
+}
+
+function bindDocumentCustomization() {
+  if (els.livePreviewFrame) {
+    els.livePreviewFrame.addEventListener('load', applyVisualEditToIframe);
+  }
+
+  if (els.btnToggleVisualEdit) {
+    els.btnToggleVisualEdit.addEventListener('click', () => {
+      const fmt = latestState?.settings?.format;
+      if (fmt === 'txt' || fmt === 'md') {
+        showToast('warn', '纯文本和 Markdown 预览不支持直接精修，请编辑左侧原文或切换为 PDF / Word / 长图 / HTML');
+        return;
+      }
+      visualEditEnabled = !visualEditEnabled;
+      syncVisualEditUi();
+      applyVisualEditToIframe();
+      if (visualEditEnabled) {
+        showToast('success', '已开启成稿精修：点击右侧文字或表格单元格即可直接修改');
+      }
+    });
+  }
+
+  if (els.visualEditBar) {
+    els.visualEditBar.querySelectorAll('.vedit-btn').forEach((btn) => {
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', () => execVisualFormatCommand(btn.dataset.cmd));
+    });
+  }
+
+  if (els.btnResetVisualEdits) {
+    els.btnResetVisualEdits.addEventListener('click', () => {
+      saveUndoSnapshot('已还原为左侧原文（可恢复刚才的精修内容）');
+      editedDocumentHtml = '';
+      syncVisualEditUi();
+      schedulePreview(true);
+      scheduleDraftSave();
+      showToast('success', '已还原为左侧原文排版');
+    });
+  }
+
+  if (els.btnRestoreUndo) els.btnRestoreUndo.addEventListener('click', restoreUndoSnapshot);
+  if (els.btnDismissUndo) els.btnDismissUndo.addEventListener('click', hideUndoBanner);
+
+  chrome.bindPopover(els.btnDocMetaPopover, els.docMetaPopover, els.docMetaPopoverWrap);
+
+  const updateMetaField = (key, value) => {
+    docOverrides[key] = value;
+    syncDocMetaInputsFromState();
+    schedulePreview();
+    scheduleDraftSave();
+  };
+
+  if (els.btnQuickToggleMeta) {
+    els.btnQuickToggleMeta.addEventListener('click', () => {
+      const next = !getEffectiveShowMeta();
+      docOverrides.showMeta = next;
+      syncDocMetaInputsFromState();
+      schedulePreview(true);
+      scheduleDraftSave();
+      showToast('success', next ? '已添加生成时间、字数与版式标签' : '已隐藏文档附加信息');
+    });
+  }
+
+  if (els.inpDocCustomTitle) els.inpDocCustomTitle.addEventListener('input', (e) => updateMetaField('customTitle', e.target.value));
+  if (els.inpDocSubtitle) els.inpDocSubtitle.addEventListener('input', (e) => updateMetaField('subtitle', e.target.value));
+  if (els.inpDocCustomHeader) els.inpDocCustomHeader.addEventListener('input', (e) => updateMetaField('customHeader', e.target.value));
+  if (els.inpDocCustomWatermark) els.inpDocCustomWatermark.addEventListener('input', (e) => updateMetaField('customWatermark', e.target.value));
+  if (els.chkDocShowMeta) els.chkDocShowMeta.addEventListener('change', (e) => updateMetaField('showMeta', e.target.checked));
+  if (els.chkDocShowFooter) els.chkDocShowFooter.addEventListener('change', (e) => updateMetaField('showFooter', e.target.checked));
+
+  if (els.btnResetDocMeta) {
+    els.btnResetDocMeta.addEventListener('click', () => {
+      docOverrides = {
+        customTitle: '',
+        subtitle: '',
+        customHeader: '',
+        customWatermark: '',
+        showMeta: null,
+        showFooter: true
+      };
+      syncDocMetaInputsFromState();
+      schedulePreview(true);
+      scheduleDraftSave();
+      showToast('success', '已重置单篇文档信息');
+    });
+  }
+
+  if (els.btnCancelOverwrite) {
+    els.btnCancelOverwrite.addEventListener('click', () => {
+      editingHistoryTarget = null;
+      syncOverwriteBannerUi();
+      showToast('success', '已取消关联原文件，后续导出将另存为新文件');
+    });
+  }
+}
+
 function bindEvents() {
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
   bindSettingControls();
-  bindSplitResizer();
-  visualEditor.bind();
-  batchHistory.bind();
-  commandPalette.bind();
+  bindBatchControls();
+  bindDragAndDrop();
+  chrome.bindSplitResizer(els);
+  chrome.bindRail(els);
+  chrome.bindPopover(els.btnQuickThemePicker, els.quickThemePopover, els.themePopoverWrap);
+  chrome.bindCommandPalette(els, buildCommandCatalog);
+  bindDocumentCustomization();
 
-  const closeInsertPopover = () => {
-    if (!els.insertMenuPopover) return;
-    els.insertMenuPopover.classList.add('hidden');
-    if (els.btnInsertSnippet) els.btnInsertSnippet.setAttribute('aria-expanded', 'false');
-  };
-
-  if (els.btnInsertSnippet && els.insertMenuPopover) {
-    els.btnInsertSnippet.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const willOpen = els.insertMenuPopover.classList.contains('hidden');
-      els.insertMenuPopover.classList.toggle('hidden', !willOpen);
-      els.btnInsertSnippet.setAttribute('aria-expanded', String(willOpen));
+  if (els.btnQuickThemeCycle) {
+    els.btnQuickThemeCycle.addEventListener('click', () => {
+      const order = ['system', 'light', 'dark'];
+      const cur = latestState?.settings?.appearance || 'system';
+      saveSetting({ appearance: order[(order.indexOf(cur) + 1) % order.length] }, true);
     });
+  }
+
+  const insertMenu = chrome.bindPopover(els.btnInsertSnippet, els.insertMenuPopover, els.insertMenuWrap);
+  if (els.insertMenuPopover) {
     els.insertMenuPopover.querySelectorAll('.popover-item').forEach((itemBtn) => {
       itemBtn.addEventListener('click', () => {
         insertSnippetAtCursor(itemBtn.dataset.snippet);
-        closeInsertPopover();
+        insertMenu.close();
       });
-    });
-    document.addEventListener('click', (e) => {
-      if (els.insertMenuWrap && !els.insertMenuWrap.contains(e.target)) closeInsertPopover();
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeInsertPopover();
     });
   }
 
@@ -693,7 +1170,7 @@ function bindEvents() {
 
   els.btnOpenAccessibility.addEventListener('click', async () => {
     await bridge.requestAccessibility();
-    showToast('success', '已打开辅助功能设置，勾选秒贴后点击刷新即可');
+    showToast('success', '已打开辅助功能设置，授权后点击刷新状态');
   });
 
   els.btnRefreshAccessibility.addEventListener('click', async () => {
@@ -703,20 +1180,20 @@ function bindEvents() {
 
   els.playgroundInput.addEventListener('paste', handlePlaygroundPaste);
   els.playgroundInput.addEventListener('input', () => {
-    const hadEdited = Boolean(state.editedHtml);
-    const hadRich = Boolean(state.capturedHtml && !state.justPastedRich);
+    const hadEdited = Boolean(editedDocumentHtml);
+    const hadRich = Boolean(capturedHtml && !justPastedRich);
     if (hadEdited || hadRich) {
-      visualEditor.saveUndoSnapshot(hadEdited ? '左侧已修改，已留存刚才的右侧精修快照' : '左侧已修改，已留存原富文本表格快照');
+      saveUndoSnapshot(hadEdited ? '左侧已修改，已留存刚才的右侧精修快照' : '左侧已修改，已留存原富文本表格快照');
     }
-    if (state.justPastedRich) {
-      state.justPastedRich = false;
-    } else if (state.capturedHtml) {
-      state.capturedHtml = '';
+    if (justPastedRich) {
+      justPastedRich = false;
+    } else if (capturedHtml) {
+      capturedHtml = '';
       refreshAttachments();
     }
-    if (state.editedHtml) {
-      state.editedHtml = '';
-      visualEditor.syncVisualEditUi();
+    if (editedDocumentHtml) {
+      editedDocumentHtml = '';
+      syncVisualEditUi();
     }
     updateCounter();
     schedulePreview();
@@ -724,21 +1201,23 @@ function bindEvents() {
   });
 
   els.btnClearRich.addEventListener('click', () => {
-    if (state.capturedHtml) visualEditor.saveUndoSnapshot('已转为纯文本，可一键恢复原富文本表格');
-    state.capturedHtml = '';
-    state.justPastedRich = false;
+    if (capturedHtml) saveUndoSnapshot('已转为纯文本，可恢复原富文本表格');
+    capturedHtml = '';
+    justPastedRich = false;
     refreshAttachments();
     schedulePreview(true);
   });
 
   els.selQuickSample.addEventListener('change', (e) => {
     const key = e.target.value;
-    if (key && window.SAMPLE_DOCUMENTS[key]) resetPlayground(window.SAMPLE_DOCUMENTS[key]);
+    if (key && window.SAMPLE_DOCUMENTS[key]) {
+      resetPlayground(window.SAMPLE_DOCUMENTS[key]);
+    }
     e.target.value = '';
   });
 
   els.btnClearInput.addEventListener('click', () => {
-    visualEditor.saveUndoSnapshot('已清空工作台，误操作可一键恢复');
+    saveUndoSnapshot('已清空工作台，误操作可恢复');
     resetPlayground('');
   });
 
@@ -749,7 +1228,7 @@ function bindEvents() {
       showToast('error', res.message || '导入失败');
       return;
     }
-    resetPlayground(res.doc.text || '', res.doc.html || '', state.capturedImages);
+    resetPlayground(res.doc.text || '', res.doc.html || '', capturedImages);
     showToast('success', `已导入：${res.doc.sourceName}`);
   });
 
@@ -757,7 +1236,7 @@ function bindEvents() {
     const res = await bridge.importLocalImages();
     if (!res || res.canceled || !res.images.length) return;
     for (const img of res.images) {
-      state.capturedImages.push({ src: img.src, caption: img.caption || `图片 ${state.capturedImages.length + 1}` });
+      capturedImages.push({ src: img.src, caption: img.caption || `图片 ${capturedImages.length + 1}` });
     }
     refreshAttachments();
     updateCounter();
@@ -769,39 +1248,39 @@ function bindEvents() {
     withButtonLock(button, async () => {
       const res = await bridge.convertCustomText({
         text: els.playgroundInput.value,
-        html: state.capturedHtml,
-        editedHtml: state.editedHtml,
-        images: state.capturedImages,
+        html: capturedHtml,
+        editedHtml: editedDocumentHtml,
+        images: capturedImages,
         customFileName: els.inpCustomFileName ? els.inpCustomFileName.value.trim() : '',
-        docOverrides: visualEditor.getNormalizedDocOverrides(),
-        overwriteTarget: useOverwrite ? state.editingHistoryTarget : null,
+        docOverrides: getNormalizedDocOverrides(),
+        overwriteTarget: useOverwrite ? editingHistoryTarget : null,
         openAfter
       });
       if (useOverwrite && res && res.ok && res.file) {
-        state.editingHistoryTarget = {
+        editingHistoryTarget = {
           id: res.file.id,
           filePath: res.file.filePath,
           fileName: res.file.fileName,
           format: res.file.format
         };
-        visualEditor.syncOverwriteBannerUi();
+        syncOverwriteBannerUi();
       }
       return res;
     });
   };
+
   els.btnPreviewConvert.addEventListener('click', () => exportPlayground(els.btnPreviewConvert, true, false));
   els.btnCopyConvert.addEventListener('click', () => exportPlayground(els.btnCopyConvert, false, false));
-
   if (els.btnSaveAsConvert) {
     els.btnSaveAsConvert.addEventListener('click', () => {
       withButtonLock(els.btnSaveAsConvert, async () => {
         const res = await bridge.saveAsCustomText({
           text: els.playgroundInput.value,
-          html: state.capturedHtml,
-          editedHtml: state.editedHtml,
-          images: state.capturedImages,
+          html: capturedHtml,
+          editedHtml: editedDocumentHtml,
+          images: capturedImages,
           customFileName: els.inpCustomFileName ? els.inpCustomFileName.value.trim() : '',
-          docOverrides: visualEditor.getNormalizedDocOverrides(),
+          docOverrides: getNormalizedDocOverrides(),
           openAfter: false
         });
         return res && !res.canceled ? res : null;
@@ -831,22 +1310,36 @@ function bindEvents() {
     }
   });
 
+  els.inpHistorySearch.addEventListener('input', (e) => {
+    historyFilter.keyword = e.target.value;
+    renderHistorySection();
+  });
+
+  els.historyFormatFilter.querySelectorAll('.seg-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      historyFilter.format = btn.dataset.value;
+      syncSegment(els.historyFormatFilter, historyFilter.format);
+      renderHistorySection();
+    });
+  });
+
   if (els.btnSelectOutputDir) {
     els.btnSelectOutputDir.addEventListener('click', async () => {
       const res = await bridge.selectOutputFolder();
       if (!res || res.canceled) return;
       if (res.ok && res.state) {
         renderState(res.state);
-        showToast('success', `已将默认保存文件夹切换至：${res.outputDir}`);
+        showToast('success', `已将默认保存目录切换至：${res.outputDir}`);
       }
     });
   }
   if (els.btnResetOutputDir) {
     els.btnResetOutputDir.addEventListener('click', async () => {
       await saveSetting({ customOutputDir: '' }, true);
-      showToast('success', '已恢复为默认受管保存目录');
+      showToast('success', '已恢复为默认保存目录');
     });
   }
+
   els.btnOpenOutputDir.addEventListener('click', () => bridge.openOutputFolder());
   els.btnOpenDirFromHistory.addEventListener('click', () => bridge.openOutputFolder());
   els.btnClearHistory.addEventListener('click', async () => {
@@ -870,7 +1363,7 @@ function bindEvents() {
 
 async function init() {
   bindEvents();
-  batchHistory.refreshBatchQueueUi();
+  refreshBatchQueueUi();
   renderState(await bridge.getState());
   refreshAttachments();
   updateCounter();

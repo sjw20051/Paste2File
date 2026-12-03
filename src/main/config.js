@@ -45,12 +45,12 @@ const DEFAULT_SETTINGS = Object.freeze({
 });
 
 const FORMAT_OPTIONS = Object.freeze([
-  { value: 'pdf', label: 'PDF 文档', desc: '矢量排版，保留表格、图片、公式、目录与分页版式，跨设备阅读一致' },
-  { value: 'docx', label: 'Word (.docx)', desc: '纯原生生成标准 Word 文档，支持 Word / WPS / Pages 二次编辑' },
-  { value: 'png', label: '长图 PNG', desc: '高清无损长图，保留主题、表格、公式与水印，适合手机聊天与社交平台分享' },
-  { value: 'html', label: 'HTML 离线页', desc: '单文件离线网页，内嵌样式与图片，浏览器直接流畅阅读' },
-  { value: 'md', label: 'Markdown (.md)', desc: '把网页富文本与表格反向清洗为干净的标准 Markdown 文稿' },
-  { value: 'txt', label: 'TXT 纯文本', desc: '体积最轻、UTF-8 BOM 防乱码，便于直接复制与长期归档' }
+  { value: 'pdf', label: 'PDF 文档', desc: '保留表格、图片、公式、目录与分页版式，跨设备显示一致' },
+  { value: 'docx', label: 'Word (.docx)', desc: '生成标准 OOXML 文档，支持 Word / WPS / Pages 二次编辑' },
+  { value: 'png', label: '长图 PNG', desc: '输出高清长图，保留主题、表格与水印，适合移动端直接查看' },
+  { value: 'html', label: 'HTML 离线页', desc: '单文件离线网页，内联样式与 Base64 图片，浏览器直接打开' },
+  { value: 'md', label: 'Markdown (.md)', desc: '将网页富文本与表格清洗为标准 GFM Markdown 文稿' },
+  { value: 'txt', label: 'TXT 纯文本', desc: '附带 UTF-8 BOM 头与跨平台换行，兼容记事本长期归档' }
 ]);
 
 const APPEARANCE_OPTIONS = Object.freeze([
@@ -64,7 +64,7 @@ const THEME_PRESETS = Object.freeze([
     id: 'fresh',
     name: '苹果简报',
     tag: '现代极简',
-    desc: '纯白画纸与无框细线版头，克制留白，适合日常长文与多轮对话整理',
+    desc: '白底细线版头，留白干净，适合日常长文与对话记录',
     paperBg: '#FFFFFF',
     ink: '#18181B',
     mutedInk: '#6B7280',
@@ -83,7 +83,7 @@ const THEME_PRESETS = Object.freeze([
     id: 'editorial',
     name: '象牙出版物',
     tag: '杂志书刊',
-    desc: '温润象牙纸底配衬线宋体与报刊双细线，还原实体书籍与专栏阅读质感',
+    desc: '暖白象牙底色配宋体标题与双细线，适合长篇专栏阅读',
     paperBg: '#FAF8F4',
     ink: '#1F1B16',
     mutedInk: '#78716C',
@@ -102,7 +102,7 @@ const THEME_PRESETS = Object.freeze([
     id: 'swiss',
     name: '瑞士网格',
     tag: '平面设计',
-    desc: '纯白国际主义排版，锐利黑字配克制朱红竖标，适合提案、周报与纪要',
+    desc: '纯白底色配黑字与暗红竖标，适合周报、提案与会议纪要',
     paperBg: '#FFFFFF',
     ink: '#111111',
     mutedInk: '#666666',
@@ -121,7 +121,7 @@ const THEME_PRESETS = Object.freeze([
     id: 'business',
     name: '正式公文',
     tag: '商务汇报',
-    desc: '沉稳藏青双底线版头与规整表格线框，庄重克制，适合工作汇报与评审',
+    desc: '藏青双底线版头与规整表格线框，适合汇报材料与评审归档',
     paperBg: '#FFFFFF',
     ink: '#1E293B',
     mutedInk: '#64748B',
@@ -140,7 +140,7 @@ const THEME_PRESETS = Object.freeze([
     id: 'academic',
     name: '墨玉书卷',
     tag: '学术科研',
-    desc: '淡雅暖青纸韵配墨青衬线大标题，公式与脚注层次分明，科研笔记首选',
+    desc: '微青纸底配衬线标题，突出公式块与脚注层级，适合文献笔记',
     paperBg: '#F9FBFA',
     ink: '#1A2421',
     mutedInk: '#5B6B65',
@@ -159,7 +159,7 @@ const THEME_PRESETS = Object.freeze([
     id: 'warmpaper',
     name: '暖杏手账',
     tag: '长图氛围',
-    desc: '柔和奶油杏纸色配焦糖棕细线，视觉温暖柔和，分享高清长图极有质感',
+    desc: '米杏底色配棕褐细线，对比柔和，适合导出手机阅读长图',
     paperBg: '#FDF8F0',
     ink: '#2C221B',
     mutedInk: '#857261',
@@ -178,7 +178,7 @@ const THEME_PRESETS = Object.freeze([
     id: 'technical',
     name: '极简工程',
     tag: '技术文档',
-    desc: '冷白纸面搭配等宽技术标签与精密网格，适合接口方案、代码与实验日志',
+    desc: '冷灰白纸面配等宽标题字体，适合接口文档、代码片段与日志',
     paperBg: '#FAFAFC',
     ink: '#18181B',
     mutedInk: '#64748B',
@@ -197,7 +197,7 @@ const THEME_PRESETS = Object.freeze([
     id: 'minimal',
     name: '黑白印刷',
     tag: '省墨归档',
-    desc: '纯粹高对比度黑白油墨风格，零多余装饰色块，适合正式打印与长期存档',
+    desc: '高对比黑白配色，去掉彩色装饰块，适合纸质打印与存档',
     paperBg: '#FFFFFF',
     ink: '#111111',
     mutedInk: '#525252',
@@ -226,7 +226,7 @@ const LINE_HEIGHT_OPTIONS = Object.freeze([
   { value: 'relaxed', label: '宽松 (1.95)', mobile: '1.96', a4: '1.90' }
 ]);
 
-// 单位：英寸（对应 Electron printToPDF margins）
+// Margins in inches for printToPDF
 const PDF_MARGIN_PRESETS = Object.freeze({
   narrow: {
     mobile: { top: 0.24, bottom: 0.36, left: 0.22, right: 0.22 },
@@ -243,8 +243,8 @@ const PDF_MARGIN_PRESETS = Object.freeze({
 });
 
 const FILENAME_PATTERNS = Object.freeze([
-  { value: 'title_time', label: '智能标题 + 月日时间', example: '研发例会纪要_1130_0945.pdf' },
-  { value: 'date_title', label: '完整日期 + 智能标题', example: '20261130_研发例会纪要.pdf' },
+  { value: 'title_time', label: '标题 + 月日时间', example: '研发例会纪要_1130_0945.pdf' },
+  { value: 'date_title', label: '完整日期 + 标题', example: '20261130_研发例会纪要.pdf' },
   { value: 'prefix_title', label: '自定义前缀 + 标题 + 时间', example: '秒贴_研发例会纪要_1130_0945.pdf' }
 ]);
 
@@ -254,7 +254,7 @@ const BUILTIN_TEMPLATES = Object.freeze([
     builtin: true,
     name: '移动端对话卡片',
     badge: '默认推荐',
-    desc: '紧凑页宽 + 晴空蓝主题 + 自动识别多轮对话，手机点开无需缩放即可舒适阅读。',
+    desc: '窄幅页宽搭配多轮对话识别，适合在手机屏幕上直接阅读。',
     patch: {
       format: 'pdf',
       pdfStyle: 'mobile',
@@ -274,7 +274,7 @@ const BUILTIN_TEMPLATES = Object.freeze([
     builtin: true,
     name: 'Word 可编辑公文',
     badge: '二次编辑',
-    desc: '纯原生输出标准 .docx 文件，完整保留标题层级、表格边框、图注与对话样式。',
+    desc: '输出标准 .docx 文件，保留标题大纲、表格边框、图注与对话分段。',
     patch: {
       format: 'docx',
       pdfStyle: 'a4',
@@ -291,7 +291,7 @@ const BUILTIN_TEMPLATES = Object.freeze([
     builtin: true,
     name: '横向 A4 宽表报告',
     badge: '宽表专属',
-    desc: '横向 A4 页面 + 紧凑页边距 + 商务公文主题，多列数据表与对比表绝不挤压换行。',
+    desc: '横向 A4 页面配紧凑边距与公文主题，适合多列数据表导出。',
     patch: {
       format: 'pdf',
       pdfStyle: 'a4',
@@ -311,7 +311,7 @@ const BUILTIN_TEMPLATES = Object.freeze([
     builtin: true,
     name: '学术文献与公式笔记',
     badge: '科研整理',
-    desc: '竖向 A4 + 墨青学术主题 + 宽松行距 + 自动目录，支持上下标与离线公式块排版。',
+    desc: '竖向 A4 配墨玉书卷主题、宽松行距与自动目录，适合含公式与脚注的笔记。',
     patch: {
       format: 'pdf',
       pdfStyle: 'a4',
@@ -330,8 +330,8 @@ const BUILTIN_TEMPLATES = Object.freeze([
     id: 'builtin_markdown_clean',
     builtin: true,
     name: '纯净 Markdown 归档',
-    badge: '双向清洗',
-    desc: '将网页富文本表格与杂乱格式反向清洗为标准 .md 文稿，便于知识库与笔记软件收录。',
+    badge: '格式清洗',
+    desc: '把网页富文本与表格反向转为标准 .md 文件，方便导入本地知识库。',
     patch: {
       format: 'md',
       preserveRichFormat: true,
@@ -344,7 +344,7 @@ const BUILTIN_TEMPLATES = Object.freeze([
     builtin: true,
     name: '轻量离线网页包',
     badge: '流式浏览',
-    desc: '导出独立单文件 HTML，自适应手机与电脑屏幕宽度，适合超长图文流式查阅。',
+    desc: '输出自包含单文件 HTML，自适应窗口宽度，适合超长图文存档。',
     patch: {
       format: 'html',
       pdfStyle: 'mobile',
@@ -363,25 +363,25 @@ const SHORTCUT_PRESETS = Object.freeze([
     value: 'CommandOrControl+Shift+V',
     macLabel: '⌘ + ⇧ + V',
     winLabel: 'Ctrl + Shift + V',
-    desc: '默认推荐，顺手不易误触'
+    desc: '默认快捷键'
   },
   {
     value: 'CommandOrControl+Alt+V',
     macLabel: '⌘ + ⌥ + V',
     winLabel: 'Ctrl + Alt + V',
-    desc: '若与其他软件冲突可切换此项'
+    desc: '默认键位冲突时可改用此项'
   },
   {
     value: 'Alt+Shift+V',
     macLabel: '⌥ + ⇧ + V',
     winLabel: 'Alt + Shift + V',
-    desc: '左手单手可按，几乎无冲突'
+    desc: '单手组合键，较少冲突'
   },
   {
     value: 'CommandOrControl+Shift+F',
     macLabel: '⌘ + ⇧ + F',
     winLabel: 'Ctrl + Shift + F',
-    desc: 'F 代表 File（文件转档）'
+    desc: '备用转档热键'
   }
 ]);
 
@@ -418,6 +418,12 @@ function resolvePdfMargins(pdfStyle, marginKey = 'normal') {
   return pdfStyle === 'a4' ? bucket.a4 : bucket.mobile;
 }
 
+function formatBytes(bytes) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 module.exports = {
   APP_NAME,
   APP_SHORT_NAME,
@@ -444,5 +450,6 @@ module.exports = {
   SUPPORTED_IMAGE_EXTENSIONS,
   getPasteKeyLabel,
   resolveThemePreset,
-  resolvePdfMargins
+  resolvePdfMargins,
+  formatBytes
 };

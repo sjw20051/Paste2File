@@ -20,7 +20,7 @@ const EXT_TO_MIME = {
   '.svg': 'image/svg+xml'
 };
 
-const ALLOWED_IMAGE_MIMES = new Set(Object.values(EXT_TO_MIME));
+const ALLOWED_MIMES = new Set(Object.values(EXT_TO_MIME));
 
 function isPrivateIpv4(ip) {
   const parts = ip.split('.').map(Number);
@@ -41,12 +41,12 @@ function parseIpv6Groups(rawAddress) {
   let expanded = raw;
   const lastColon = raw.lastIndexOf(':');
   if (lastColon !== -1 && raw.slice(lastColon + 1).includes('.')) {
-    const v4Parts = raw.slice(lastColon + 1).split('.').map(Number);
-    if (v4Parts.length !== 4 || v4Parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    const v4 = raw.slice(lastColon + 1).split('.').map(Number);
+    if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
       return null;
     }
-    const hi = ((v4Parts[0] << 8) | v4Parts[1]).toString(16);
-    const lo = ((v4Parts[2] << 8) | v4Parts[3]).toString(16);
+    const hi = ((v4[0] << 8) | v4[1]).toString(16);
+    const lo = ((v4[2] << 8) | v4[3]).toString(16);
     expanded = `${raw.slice(0, lastColon)}:${hi}:${lo}`;
   }
 
@@ -65,9 +65,7 @@ function parseIpv6Groups(rawAddress) {
   return groups.some((n) => n < 0) ? null : groups;
 }
 
-function ipv4FromGroups(hi, lo) {
-  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
-}
+const ipv4FromWords = (hi, lo) => `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
 
 function isPrivateIp(address) {
   const raw = String(address || '').trim().toLowerCase();
@@ -78,21 +76,21 @@ function isPrivateIp(address) {
   const g = parseIpv6Groups(raw);
   if (!g) return true;
 
-  const allPrefixZero = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
-  // :: / ::1 / IPv4-compatible ::a.b.c.d
-  if (allPrefixZero && g[5] === 0) {
+  const zeroPrefix = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
+  // ::, ::1, and IPv4-compatible ::a.b.c.d
+  if (zeroPrefix && g[5] === 0) {
     if (g[6] === 0 && (g[7] === 0 || g[7] === 1)) return true;
-    return isPrivateIpv4(ipv4FromGroups(g[6], g[7]));
+    return isPrivateIpv4(ipv4FromWords(g[6], g[7]));
   }
   // IPv4-mapped ::ffff:a.b.c.d
-  if (allPrefixZero && g[5] === 0xffff) {
-    return isPrivateIpv4(ipv4FromGroups(g[6], g[7]));
+  if (zeroPrefix && g[5] === 0xffff) {
+    return isPrivateIpv4(ipv4FromWords(g[6], g[7]));
   }
-  // NAT64 well-known 64:ff9b::/96 & local-use 64:ff9b:1::/48
+  // NAT64 64:ff9b::/96 and 64:ff9b:1::/48
   if (g[0] === 0x0064 && g[1] === 0xff9b && ((g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) || g[2] === 0x0001)) {
     return true;
   }
-  // Unique-local fc00::/7, link-local fe80::/10, site-local fec0::/10, multicast ff00::/8, doc 2001:db8::/32
+  // ULA fc00::/7, link/site-local fe80::/10 & fec0::/10, multicast ff00::/8, doc 2001:db8::/32
   if ((g[0] & 0xfe00) === 0xfc00) return true;
   if ((g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0) return true;
   if ((g[0] & 0xff00) === 0xff00) return true;
@@ -113,9 +111,7 @@ async function isSafePublicUrl(rawUrl) {
   if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
     return false;
   }
-  if (net.isIP(host)) {
-    return !isPrivateIp(host);
-  }
+  if (net.isIP(host)) return !isPrivateIp(host);
 
   try {
     const records = await dns.promises.lookup(host, { all: true });
@@ -134,8 +130,8 @@ function isValidImageBuffer(buf, mime) {
     return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
   }
   if (mime === 'image/gif') {
-    const header = buf.subarray(0, 6).toString('ascii');
-    return header === 'GIF87a' || header === 'GIF89a';
+    const head = buf.subarray(0, 6).toString('ascii');
+    return head === 'GIF87a' || head === 'GIF89a';
   }
   if (mime === 'image/webp') {
     return buf.length >= 12 &&
@@ -152,9 +148,9 @@ function isValidImageBuffer(buf, mime) {
   return false;
 }
 
-async function readResponseWithLimit(resp, maxBytes, controller) {
-  const declaredLen = Number(resp.headers.get('content-length'));
-  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+async function readStreamCapped(resp, maxBytes, controller) {
+  const declared = Number(resp.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
     controller.abort();
     return null;
   }
@@ -209,7 +205,7 @@ async function fetchRemoteImage(url) {
     let currentUrl = url;
     let resp = null;
 
-    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
       if (!(await isSafePublicUrl(currentUrl))) return null;
       resp = await fetch(currentUrl, {
         signal: controller.signal,
@@ -230,9 +226,9 @@ async function fetchRemoteImage(url) {
 
     if (!resp || !resp.ok) return null;
     const contentType = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (!ALLOWED_IMAGE_MIMES.has(contentType)) return null;
+    if (!ALLOWED_MIMES.has(contentType)) return null;
 
-    const buffer = await readResponseWithLimit(resp, REMOTE_IMG_LIMIT_BYTES, controller);
+    const buffer = await readStreamCapped(resp, REMOTE_IMG_LIMIT_BYTES, controller);
     if (!buffer || !isValidImageBuffer(buffer, contentType)) return null;
     return `data:${contentType};base64,${buffer.toString('base64')}`;
   } catch {
@@ -242,7 +238,7 @@ async function fetchRemoteImage(url) {
   }
 }
 
-async function resolveExternalImageSrc(src) {
+function resolveImageSource(src) {
   const trimmed = String(src || '').trim();
   if (!trimmed) return null;
   if (/^file:\/\//i.test(trimmed)) return readLocalImage(trimmed);
@@ -250,35 +246,31 @@ async function resolveExternalImageSrc(src) {
   return null;
 }
 
-// 离线打印窗口禁用了外网脚本，提前把本地与外链图片转为 Data URI 确保渲染稳定
+// Offscreen print windows run with network/JS disabled, so external images are pre-inlined as Data URIs
 async function inlineExternalImages(sanitizedHtml) {
   const imgTagRe = /<img\b[^>]*\bsrc="([^"]+)"[^>]*\/?>/gi;
   const matches = [...sanitizedHtml.matchAll(imgTagRe)];
   if (matches.length === 0) return sanitizedHtml;
 
-  // 原本已是 Data URI 的图片直接保留，不占用外链拉取配额
-  const externalSources = [...new Set(
+  const externalUrls = [...new Set(
     matches
       .map((m) => m[1])
-      .filter((rawSrc) => !/^data:image\//i.test(rawSrc.trim()))
+      .filter((src) => !/^data:image\//i.test(src.trim()))
   )].slice(0, MAX_EXTERNAL_IMAGES);
 
-  if (externalSources.length === 0) return sanitizedHtml;
+  if (externalUrls.length === 0) return sanitizedHtml;
 
-  const resolved = new Map();
+  const cache = new Map();
   await Promise.all(
-    externalSources.map(async (rawSrc) => {
-      const decoded = rawSrc.replace(/&amp;/g, '&');
-      resolved.set(rawSrc, await resolveExternalImageSrc(decoded));
+    externalUrls.map(async (rawSrc) => {
+      cache.set(rawSrc, await resolveImageSource(rawSrc.replace(/&amp;/g, '&')));
     })
   );
 
   return sanitizedHtml.replace(imgTagRe, (tag, rawSrc) => {
     if (/^data:image\//i.test(rawSrc.trim())) return tag;
-    const dataUrl = resolved.get(rawSrc);
-    if (dataUrl) {
-      return tag.replace(`src="${rawSrc}"`, `src="${dataUrl}"`);
-    }
+    const dataUrl = cache.get(rawSrc);
+    if (dataUrl) return tag.replace(`src="${rawSrc}"`, `src="${dataUrl}"`);
     return '<span class="img-missing">[外链图片受来源限制未能加载]</span>';
   });
 }

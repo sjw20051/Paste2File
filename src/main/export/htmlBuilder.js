@@ -53,8 +53,6 @@ function serializeTokenVars(options = {}) {
   const leadingObj = LINE_HEIGHT_OPTIONS.find((item) => item.value === options.lineHeight) || LINE_HEIGHT_OPTIONS[1];
   const px = (val) => `${(val * scaleObj.factor).toFixed(2).replace(/\.00$/, '')}px`;
 
-  const headingFont = theme.headingFont || 'inherit';
-
   const tokens = {
     '--body-size': px(base.body),
     '--body-leading': styleKey === 'a4' ? leadingObj.a4 : leadingObj.mobile,
@@ -78,11 +76,11 @@ function serializeTokenVars(options = {}) {
     '--header-border': theme.headerBorder || theme.ruleColor || '#E5E7EB',
     '--table-head-bg': theme.tableHeadBg,
     '--table-head-text': theme.tableHeadText,
-    '--font-heading': headingFont
+    '--font-heading': theme.headingFont || 'inherit'
   };
 
   return Object.entries(tokens)
-    .map(([key, val]) => `${key}: ${val};`)
+    .map(([k, v]) => `${k}: ${v};`)
     .join(' ');
 }
 
@@ -90,8 +88,7 @@ function buildWatermarkLayer(watermarkText) {
   const text = String(watermarkText || '').trim().slice(0, 32);
   if (!text) return '';
 
-  const safeSvgText = escapeHtml(text);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160" viewBox="0 0 240 160"><text x="120" y="88" text-anchor="middle" fill="#64748b" font-size="14" font-family="PingFang SC, Microsoft YaHei, sans-serif" transform="rotate(-24 120 80)">${safeSvgText}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160" viewBox="0 0 240 160"><text x="120" y="88" text-anchor="middle" fill="#64748b" font-size="14" font-family="PingFang SC, Microsoft YaHei, sans-serif" transform="rotate(-24 120 80)">${escapeHtml(text)}</text></svg>`;
   const dataUri = `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
   return `<div class="watermark-layer" style="background-image:url('${dataUri}')" aria-hidden="true"></div>`;
 }
@@ -106,29 +103,24 @@ function injectDocumentToc(bodyHtml, enabled) {
     (full, level, attrs, inner) => {
       const plain = stripHtmlTags(inner).replace(/\s+/g, ' ').trim();
       if (!plain || /class="[^"]*doc-title/.test(attrs)) return full;
-      seq += 1;
-      const anchorId = `sec-${seq}`;
+      seq++;
+      const id = `sec-${seq}`;
       const depth = Math.max(1, Math.min(4, Number(level) - 1));
-      entries.push({ id: anchorId, depth, text: plain.slice(0, 48) });
-      return `<h${level}${attrs} id="${anchorId}">${inner}</h${level}>`;
+      entries.push({ id, depth, text: plain.slice(0, 48) });
+      return `<h${level}${attrs} id="${id}">${inner}</h${level}>`;
     }
   );
 
-  if (entries.length < 2) {
-    return { tocHtml: '', bodyHtml };
-  }
+  if (entries.length < 2) return { tocHtml: '', bodyHtml };
 
   const items = entries
-    .map((entry) => `<li class="toc-lv-${entry.depth}"><a href="#${entry.id}">${escapeHtml(entry.text)}</a></li>`)
+    .map((e) => `<li class="toc-lv-${e.depth}"><a href="#${e.id}">${escapeHtml(e.text)}</a></li>`)
     .join('');
 
   const tocHtml = `<nav class="doc-toc" aria-label="文档目录"><div class="doc-toc-title">内容目录（共 ${entries.length} 节）</div><ol class="doc-toc-list">${items}</ol></nav>`;
   return { tocHtml, bodyHtml: annotatedHtml };
 }
 
-/**
- * 渲染附带图片列表（兼容纯 Data URI 字符串与 { src, caption } 带图注对象）
- */
 function renderImageFigures(imageItems = [], altPrefix = '附带图片') {
   return imageItems
     .map((item) => {
@@ -141,21 +133,22 @@ function renderImageFigures(imageItems = [], altPrefix = '附带图片') {
     .filter((entry) => /^data:image\//i.test(entry.src))
     .map((entry, idx) => {
       const alt = entry.caption || `${altPrefix} ${idx + 1}`;
-      const capHtml = entry.caption ? `<figcaption>图 ${idx + 1}：${escapeHtml(entry.caption)}</figcaption>` : '';
-      return `<figure><img src="${escapeHtml(entry.src)}" alt="${escapeHtml(alt)}" />${capHtml}</figure>`;
+      const cap = entry.caption ? `<figcaption>图 ${idx + 1}：${escapeHtml(entry.caption)}</figcaption>` : '';
+      return `<figure><img src="${escapeHtml(entry.src)}" alt="${escapeHtml(alt)}" />${cap}</figure>`;
     })
     .join('\n');
 }
 
-function resolveEffectiveDocOverrides(options = {}) {
+function resolveDocOverrides(options = {}) {
   const ov = options.docOverrides && typeof options.docOverrides === 'object' ? options.docOverrides : {};
-  const customTitle = String(ov.customTitle || '').trim().slice(0, 80);
-  const subtitle = String(ov.subtitle || '').trim().slice(0, 120);
-  const showMeta = typeof ov.showMeta === 'boolean' ? ov.showMeta : Boolean(options.showDocMeta);
-  const showFooter = ov.showFooter !== false;
-  const customHeader = String(ov.customHeader || '').trim().slice(0, 40);
-  const customWatermark = String(ov.customWatermark || '').trim().slice(0, 32);
-  return { customTitle, subtitle, showMeta, showFooter, customHeader, customWatermark };
+  return {
+    customTitle: String(ov.customTitle || '').trim().slice(0, 80),
+    subtitle: String(ov.subtitle || '').trim().slice(0, 120),
+    showMeta: typeof ov.showMeta === 'boolean' ? ov.showMeta : Boolean(options.showDocMeta),
+    showFooter: ov.showFooter !== false,
+    customHeader: String(ov.customHeader || '').trim().slice(0, 40),
+    customWatermark: String(ov.customWatermark || '').trim().slice(0, 32)
+  };
 }
 
 function wrapPrintDocument({
@@ -170,23 +163,23 @@ function wrapPrintDocument({
 }) {
   const rootVars = serializeTokenVars(options);
   const theme = resolveThemePreset(options.theme);
-  const overrides = resolveEffectiveDocOverrides(options);
+  const overrides = resolveDocOverrides(options);
   const finalTitle = overrides.customTitle || title;
   const metaMarkup = metaItems.map((item) => `<span>${escapeHtml(item)}</span>`).join('');
   const headerText = overrides.customHeader || String(options.headerText || '').trim();
-  // PDF 导出由打印引擎 headerTemplate 原生渲染页眉，不再在首页正文重复输出
+  // PDF exports render headerText through Chromium's printToPDF headerTemplate
   const customHeaderHtml = headerText && !options.isPdfExport
     ? `<div class="doc-custom-header"><span>${escapeHtml(headerText)}</span><span>${escapeHtml(formattedTime)}</span></div>`
     : '';
-  const effectiveWatermark = overrides.customWatermark === 'NONE'
+  const watermarkText = overrides.customWatermark === 'NONE'
     ? ''
     : (overrides.customWatermark || options.watermarkText);
-  const watermarkHtml = buildWatermarkLayer(effectiveWatermark);
+  const watermarkHtml = buildWatermarkLayer(watermarkText);
   const orientLabel = options.pdfOrientation === 'landscape' ? ' · 横向' : '';
   const formatHint = options.format === 'docx'
     ? 'Word (.docx) 预览'
     : options.format === 'png'
-      ? `高清长图 PNG（${options.pdfStyle === 'a4' ? 'A4 宽幅' : '移动宽幅'}）`
+      ? `长图 PNG（${options.pdfStyle === 'a4' ? 'A4 宽幅' : '移动宽幅'}）`
       : `${options.pdfStyle === 'a4' ? 'A4 版式' : '移动阅读版'}${orientLabel}`;
   const redactBadge = options._redactHitCount > 0
     ? `<span class="redact-pill">已脱敏 ${options._redactHitCount} 处</span>`
@@ -211,6 +204,7 @@ function wrapPrintDocument({
   const footerStamp = overrides.showFooter && (standaloneHtml || isPreview || isPngExport)
     ? `<footer class="doc-footer-stamp"><span>${escapeHtml(APP_SHORT_NAME)}</span>${footerRight}</footer>`
     : '';
+
   const bodyClasses = [];
   if (isPreview) bodyClasses.push('is-preview');
   if (isPngExport) {
@@ -250,21 +244,20 @@ function wrapPrintDocument({
 
 function buildTextDocumentHtml(rawText, options = {}) {
   const normalized = String(rawText || '').replace(/\r\n?/g, '\n').trim();
-  const detectDialogue = options.detectDialogue !== false;
   const createdAt = options.createdAt instanceof Date ? options.createdAt : new Date();
   const title = options.title || extractDisplayTitle(normalized);
   const { full: formattedTime } = formatDateTime(createdAt);
 
   const charCount = normalized.replace(/\s/g, '').length;
   const readMinutes = Math.max(1, Math.round(charCount / 400));
-  const turns = detectDialogue ? detectDialogueTurns(normalized) : null;
+  const turns = options.detectDialogue !== false ? detectDialogueTurns(normalized) : null;
   const isDialogue = Boolean(turns && turns.length >= 2);
 
   let bodyHtml;
   if (isDialogue) {
-    const paletteMap = new Map();
+    const palette = new Map();
     const cards = turns.map((turn) => {
-      const roleClass = resolveSpeakerRole(turn.speaker, paletteMap);
+      const roleClass = resolveSpeakerRole(turn.speaker, palette);
       const header = turn.speaker
         ? `<div class="turn-header">
             <span class="speaker-badge">${escapeHtml(turn.speaker)}</span>
@@ -276,8 +269,8 @@ function buildTextDocumentHtml(rawText, options = {}) {
     bodyHtml = `<div class="dialogue-list">${cards.join('\n')}</div>`;
   } else {
     const bodySource = stripLeadingMatchingHeading(normalized, title);
-    const renderedBody = `<article class="doc-body">${renderMarkdownBlocks(bodySource)}</article>`;
-    const { tocHtml, bodyHtml: withAnchors } = injectDocumentToc(renderedBody, Boolean(options.includeToc));
+    const rendered = `<article class="doc-body">${renderMarkdownBlocks(bodySource)}</article>`;
+    const { tocHtml, bodyHtml: withAnchors } = injectDocumentToc(rendered, Boolean(options.includeToc));
     bodyHtml = tocHtml ? `${tocHtml}\n${withAnchors}` : withAnchors;
   }
 
@@ -368,9 +361,6 @@ function buildImageDocumentHtml(imageItems, options = {}) {
   });
 }
 
-/**
- * 将用户在右侧成稿区可视化精修后的安全 HTML 组装为完整离线文档
- */
 function buildEditedDocumentHtml(sanitizedBodyHtml, options = {}) {
   const createdAt = options.createdAt instanceof Date ? options.createdAt : new Date();
   const plainFallback = options.plainText || stripHtmlTags(sanitizedBodyHtml);
@@ -391,15 +381,16 @@ function buildEditedDocumentHtml(sanitizedBodyHtml, options = {}) {
   });
 }
 
-/**
- * 生成工作台右侧实时预览 HTML（自动同步隐私脱敏、精修终稿、单篇定制、六大格式与八套主题）
- */
+function renderPlainPreviewShell(rootVars, headerLeft, headerRight, preStyle, content) {
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8" /><style>:root { ${rootVars} }\n${PRINT_CSS}</style></head><body class="is-preview"><div class="page-shell"><div class="doc-custom-header"><span>${headerLeft}</span><span>${headerRight}</span></div><pre style="${preStyle}">${escapeHtml(content)}</pre></div></body></html>`;
+}
+
 function buildPreviewHtml(rawPayload = {}, settings = {}) {
   const redacted = redactPayload(rawPayload, settings);
   const payload = redacted.payload;
-  const text = String(payload.text || '');
-  const rawHtml = String(payload.html || '');
-  const editedHtml = String(payload.editedHtml || '').trim();
+  const text = payload.text;
+  const rawHtml = payload.html;
+  const editedHtml = payload.editedHtml.trim();
   const docOverrides = rawPayload.docOverrides && typeof rawPayload.docOverrides === 'object' ? rawPayload.docOverrides : {};
   const images = Array.isArray(payload.images) ? payload.images.filter(Boolean) : [];
   const previewOpts = {
@@ -413,28 +404,38 @@ function buildPreviewHtml(rawPayload = {}, settings = {}) {
 
   if (editedHtml && settings.format !== 'txt' && settings.format !== 'md') {
     const cleanedEdited = sanitizeEditedDocumentHtml(editedHtml);
-    if (cleanedEdited) {
-      return buildEditedDocumentHtml(cleanedEdited, previewOpts);
-    }
+    if (cleanedEdited) return buildEditedDocumentHtml(cleanedEdited, previewOpts);
   }
 
   if (!text.trim() && !rawHtml.trim() && images.length === 0) {
     const rootVars = serializeTokenVars(previewOpts);
-    return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8" /><style>:root { ${rootVars} }\n${PRINT_CSS}</style></head><body class="is-preview"><div class="preview-empty"><div class="preview-empty-title">实时排版预览区</div><div class="preview-empty-desc">在左侧输入、粘贴长文/表格，或直接把文档与图片拖入窗口，此处将即时呈现最终成稿效果。</div></div></body></html>`;
+    return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8" /><style>:root { ${rootVars} }\n${PRINT_CSS}</style></head><body class="is-preview"><div class="preview-empty"><div class="preview-empty-title">实时排版预览区</div><div class="preview-empty-desc">在左侧输入、粘贴长文或表格，或将文档与图片拖入窗口即可查看成稿效果。</div></div></body></html>`;
   }
 
   if (settings.format === 'txt') {
     const plain = text.trim() || stripHtmlTags(rawHtml).trim() || '[当前仅包含图片，TXT 格式不支持图片，请切换 PDF / Word / HTML]';
     const rootVars = serializeTokenVars(previewOpts);
     const redactTip = previewOpts._redactHitCount > 0 ? ` · 已脱敏 ${previewOpts._redactHitCount} 处` : '';
-    return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8" /><style>:root { ${rootVars} }\n${PRINT_CSS}</style></head><body class="is-preview"><div class="page-shell"><div class="doc-custom-header"><span>TXT 纯文本输出预览（UTF-8 with BOM${redactTip}）</span><span>约 ${plain.replace(/\s/g, '').length} 字</span></div><pre style="white-space:pre-wrap;font-size:12.5px;line-height:1.7;">${escapeHtml(plain)}</pre></div></body></html>`;
+    return renderPlainPreviewShell(
+      rootVars,
+      `TXT 纯文本输出预览（UTF-8 with BOM${redactTip}）`,
+      `约 ${plain.replace(/\s/g, '').length} 字`,
+      'white-space:pre-wrap;font-size:12.5px;line-height:1.7;',
+      plain
+    );
   }
 
   if (settings.format === 'md') {
     const mdDoc = buildMarkdownDocument(payload, previewOpts);
     const rootVars = serializeTokenVars(previewOpts);
     const redactTip = previewOpts._redactHitCount > 0 ? ` · 已脱敏 ${previewOpts._redactHitCount} 处` : '';
-    return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8" /><style>:root { ${rootVars} }\n${PRINT_CSS}</style></head><body class="is-preview"><div class="page-shell"><div class="doc-custom-header"><span>Markdown (.md) 反向清洗预览${redactTip}</span><span>${escapeHtml(mdDoc.title)}</span></div><pre style="white-space:pre-wrap;font-size:12px;line-height:1.68;">${escapeHtml(mdDoc.content)}</pre></div></body></html>`;
+    return renderPlainPreviewShell(
+      rootVars,
+      `Markdown (.md) 预览${redactTip}`,
+      escapeHtml(mdDoc.title),
+      'white-space:pre-wrap;font-size:12px;line-height:1.68;',
+      mdDoc.content
+    );
   }
 
   if (!text.trim() && !rawHtml.trim() && images.length > 0) {

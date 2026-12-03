@@ -33,7 +33,7 @@ func writeFileToPasteboard(path: String) -> Bool {
     return pasteboard.writeObjects([url as NSURL])
 }
 
-// 触发组合键时用户手指可能仍按住 Shift/Option，需等待修饰键松开后再发送纯净 Command+V
+// Wait for hotkey modifiers (Shift/Option/Ctrl) to release before posting Cmd+V
 func waitUntilModifiersReleased(timeoutMs: Int = 550) {
     let start = DispatchTime.now()
     let limitNs = UInt64(timeoutMs) * 1_000_000

@@ -18,9 +18,7 @@ const {
 
 const isMac = process.platform === 'darwin';
 
-/**
- * 严格校验目标路径是否位于受管输出目录直接子级（防止路径穿越与符号链接逃逸）
- */
+// Restrict file operations to direct children of outputDir, blocking `..` traversal and symlink escapes
 function isAllowedOutputFile(filePath, outputDir) {
   if (typeof filePath !== 'string' || !filePath || !outputDir) return false;
   if (!fs.existsSync(filePath) || !fs.existsSync(outputDir)) return false;
@@ -35,7 +33,11 @@ function isAllowedOutputFile(filePath, outputDir) {
 
 function isAuthorizedHistoryFile(filePath, store) {
   if (isAllowedOutputFile(filePath, store.outputDir)) return true;
-  if (store.defaultOutputDir && store.defaultOutputDir !== store.outputDir && isAllowedOutputFile(filePath, store.defaultOutputDir)) {
+  if (
+    store.defaultOutputDir &&
+    store.defaultOutputDir !== store.outputDir &&
+    isAllowedOutputFile(filePath, store.defaultOutputDir)
+  ) {
     return true;
   }
   if (typeof filePath !== 'string' || !filePath) return false;
@@ -52,34 +54,33 @@ function isAuthorizedHistoryFile(filePath, store) {
 const SAVE_AS_FILTER_MAP = {
   pdf: { name: 'PDF 文档', extensions: ['pdf'] },
   docx: { name: 'Word 文档', extensions: ['docx'] },
-  png: { name: '高清长图 PNG', extensions: ['png'] },
+  png: { name: '长图 PNG', extensions: ['png'] },
   html: { name: '离线网页 HTML', extensions: ['html'] },
   md: { name: 'Markdown 文稿', extensions: ['md'] },
   txt: { name: 'TXT 纯文本', extensions: ['txt'] }
 };
 
-function registerConversionHandlers(ipcMain, dialog, store, converter, getMainWindow) {
+function registerConversionHandlers(ipcMain, app, dialog, store, converter, getMainWindow) {
   ipcMain.handle('render-preview', (_, payload = {}) => {
     const settings = store.getSettings();
-    const analysis = analyzeContent(payload, settings);
-    const html = buildPreviewHtml(payload, settings);
-    return { html, analysis };
+    return {
+      html: buildPreviewHtml(payload, settings),
+      analysis: analyzeContent(payload, settings)
+    };
   });
 
-  ipcMain.handle('read-clipboard-preview', () => {
-    return converter.readClipboardContent();
-  });
+  ipcMain.handle('read-clipboard-preview', () => converter.readClipboardContent());
 
-  ipcMain.handle('convert-clipboard', (_, options = {}) => {
-    return converter.convertClipboard({
+  ipcMain.handle('convert-clipboard', (_, options = {}) => (
+    converter.convertClipboard({
       fromHotkey: false,
       autoPaste: Boolean(options.autoPaste),
       openAfter: Boolean(options.openAfter)
-    });
-  });
+    })
+  ));
 
-  ipcMain.handle('convert-custom-text', (_, payload = {}) => {
-    return converter.convertPayload(
+  ipcMain.handle('convert-custom-text', (_, payload = {}) => (
+    converter.convertPayload(
       {
         text: payload.text || '',
         html: payload.html || '',
@@ -94,8 +95,8 @@ function registerConversionHandlers(ipcMain, dialog, store, converter, getMainWi
         openAfter: Boolean(payload.openAfter),
         source: 'playground'
       }
-    );
-  });
+    )
+  ));
 
   ipcMain.handle('save-as-custom-text', async (_, payload = {}) => {
     const win = typeof getMainWindow === 'function' ? getMainWindow() : undefined;
@@ -112,7 +113,6 @@ function registerConversionHandlers(ipcMain, dialog, store, converter, getMainWi
       { ...settings, customFileName: payload.customFileName || '' },
       new Date()
     );
-    const { app } = require('electron');
     const initialDir = settings.customOutputDir ? store.outputDir : app.getPath('desktop');
     const filter = SAVE_AS_FILTER_MAP[ext] || SAVE_AS_FILTER_MAP.pdf;
 
@@ -121,9 +121,7 @@ function registerConversionHandlers(ipcMain, dialog, store, converter, getMainWi
       defaultPath: path.join(initialDir, fileName),
       filters: [filter]
     });
-    if (canceled || !filePath) {
-      return { canceled: true, ok: false };
-    }
+    if (canceled || !filePath) return { canceled: true, ok: false };
 
     const expectedExt = `.${ext}`;
     const finalPath = path.extname(filePath).toLowerCase() === expectedExt ? filePath : `${filePath}${expectedExt}`;
@@ -175,9 +173,7 @@ function registerDialogHandlers(ipcMain, dialog, getMainWindow) {
       properties: ['openFile'],
       filters: docFilters
     });
-    if (canceled || !filePaths || filePaths.length === 0) {
-      return { canceled: true };
-    }
+    if (canceled || !filePaths || filePaths.length === 0) return { canceled: true };
     try {
       const doc = await readLocalDocumentFile(filePaths[0]);
       return { canceled: false, ok: true, doc };
@@ -193,16 +189,13 @@ function registerDialogHandlers(ipcMain, dialog, getMainWindow) {
       properties: ['openFile', 'multiSelections'],
       filters: imgFilters
     });
-    if (canceled || !filePaths || filePaths.length === 0) {
-      return { canceled: true, images: [] };
-    }
+    if (canceled || !filePaths || filePaths.length === 0) return { canceled: true, images: [] };
+
     const images = [];
     for (const fp of filePaths.slice(0, 20)) {
       try {
         images.push(await readLocalImageFile(fp));
-      } catch {
-        continue;
-      }
+      } catch {}
     }
     return { canceled: false, ok: true, images };
   });
@@ -249,9 +242,7 @@ function registerDialogHandlers(ipcMain, dialog, getMainWindow) {
       properties: ['openFile', 'multiSelections'],
       filters: docFilters
     });
-    if (canceled || !filePaths || filePaths.length === 0) {
-      return { canceled: true, files: [] };
-    }
+    if (canceled || !filePaths || filePaths.length === 0) return { canceled: true, files: [] };
 
     const files = [];
     for (const filePath of filePaths) {
@@ -265,9 +256,7 @@ function registerDialogHandlers(ipcMain, dialog, getMainWindow) {
             sizeBytes: stat.size
           });
         }
-      } catch {
-        continue;
-      }
+      } catch {}
     }
     return { canceled: false, files };
   });
@@ -313,9 +302,7 @@ function registerFileHandlers(ipcMain, dialog, shell, store, getAppState, getMai
       defaultPath: store.outputDir,
       properties: ['openDirectory', 'createDirectory']
     });
-    if (canceled || !filePaths || filePaths.length === 0) {
-      return { canceled: true, ok: false };
-    }
+    if (canceled || !filePaths || filePaths.length === 0) return { canceled: true, ok: false };
     store.updateSettings({ customOutputDir: filePaths[0] });
     await onStateChange();
     return { canceled: false, ok: true, outputDir: store.outputDir, state: await getAppState() };
@@ -326,9 +313,7 @@ function registerFileHandlers(ipcMain, dialog, shell, store, getAppState, getMai
     if (removed && removeFile && isAllowedOutputFile(removed.filePath, store.outputDir)) {
       try {
         fs.unlinkSync(removed.filePath);
-      } catch {
-        // 忽略已缺失文件的删除异常
-      }
+      } catch {}
     }
     await onStateChange();
     return getAppState();
@@ -380,7 +365,7 @@ function registerAccessibilityHandlers(ipcMain, systemPreferences, onStateChange
     try {
       systemPreferences.isTrustedAccessibilityClient(true);
     } catch (err) {
-      console.warn('[accessibility] 触发系统授权提示失败，继续打开设置页:', err.message);
+      console.warn('[accessibility] prompt failed, opening settings pane:', err.message);
     }
     await openMacAccessibilitySettings();
     const trusted = await checkMacAccessibility();
@@ -399,7 +384,7 @@ function registerIpcHandlers({
   onStateChange,
   onBeforeClipboardWrite
 }) {
-  const { ipcMain, shell, systemPreferences, dialog } = require('electron');
+  const { app, ipcMain, shell, systemPreferences, dialog } = require('electron');
 
   ipcMain.handle('get-state', () => getAppState());
   ipcMain.handle('get-diagnostics', () => getDiagnostics());
@@ -420,7 +405,7 @@ function registerIpcHandlers({
     return getAppState();
   });
 
-  registerConversionHandlers(ipcMain, dialog, store, converter, getMainWindow);
+  registerConversionHandlers(ipcMain, app, dialog, store, converter, getMainWindow);
   registerDialogHandlers(ipcMain, dialog, getMainWindow);
   registerFileHandlers(ipcMain, dialog, shell, store, getAppState, getMainWindow, onStateChange, onBeforeClipboardWrite);
   registerTemplateHandlers(ipcMain, store, getAppState, onSettingsChanged, onStateChange);

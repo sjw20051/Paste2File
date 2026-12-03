@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 
-const DEFAULT_POLL_INTERVAL_MS = 1800;
+const POLL_INTERVAL_MS = 1800;
 
 function computeDigest(text, html) {
   return crypto
@@ -21,7 +21,7 @@ function createClipboardWatcher({
   let lastDigest = '';
   let pausedUntil = 0;
 
-  function seedCurrentDigest() {
+  function seedDigest() {
     try {
       const snap = readClipboard();
       lastDigest = computeDigest(snap.text, snap.html);
@@ -32,13 +32,12 @@ function createClipboardWatcher({
 
   function suppressNext(ms = 3200) {
     pausedUntil = Date.now() + ms;
-    seedCurrentDigest();
+    seedDigest();
   }
 
   function tick() {
     const settings = getSettings();
-    if (!settings.clipboardGuardEnabled) return;
-    if (Date.now() < pausedUntil) return;
+    if (!settings.clipboardGuardEnabled || Date.now() < pausedUntil) return;
 
     let snap;
     try {
@@ -63,15 +62,15 @@ function createClipboardWatcher({
         hasRichTable,
         kind,
         shortcutLabel,
-        message: `检测到剪贴板新增${kind}，按 ${shortcutLabel} 可一键秒贴转档。`
+        message: `检测到剪贴板新增${kind}，按 ${shortcutLabel} 可直接转档。`
       });
     }
   }
 
   function start() {
     if (timer) return;
-    seedCurrentDigest();
-    timer = setInterval(tick, DEFAULT_POLL_INTERVAL_MS);
+    seedDigest();
+    timer = setInterval(tick, POLL_INTERVAL_MS);
     if (typeof timer.unref === 'function') timer.unref();
   }
 
@@ -82,11 +81,8 @@ function createClipboardWatcher({
   }
 
   function syncWithSettings() {
-    if (getSettings().clipboardGuardEnabled) {
-      start();
-    } else {
-      stop();
-    }
+    if (getSettings().clipboardGuardEnabled) start();
+    else stop();
   }
 
   return {

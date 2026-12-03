@@ -18,17 +18,17 @@ const {
   GUARD_THRESHOLD_OPTIONS
 } = require('./config');
 
-const VALID_FORMATS = new Set(FORMAT_OPTIONS.map((item) => item.value));
-const VALID_APPEARANCES = new Set(APPEARANCE_OPTIONS.map((item) => item.value));
-const VALID_THEMES = new Set(THEME_PRESETS.map((item) => item.id));
-const VALID_FONT_SCALES = new Set(FONT_SCALE_OPTIONS.map((item) => item.value));
-const VALID_LINE_HEIGHTS = new Set(LINE_HEIGHT_OPTIONS.map((item) => item.value));
+const VALID_FORMATS = new Set(FORMAT_OPTIONS.map((i) => i.value));
+const VALID_APPEARANCES = new Set(APPEARANCE_OPTIONS.map((i) => i.value));
+const VALID_THEMES = new Set(THEME_PRESETS.map((i) => i.id));
+const VALID_FONT_SCALES = new Set(FONT_SCALE_OPTIONS.map((i) => i.value));
+const VALID_LINE_HEIGHTS = new Set(LINE_HEIGHT_OPTIONS.map((i) => i.value));
 const VALID_MARGINS = new Set(Object.keys(PDF_MARGIN_PRESETS));
 const VALID_PAGE_NUMBERS = new Set(['center', 'right', 'none']);
-const VALID_PATTERNS = new Set(FILENAME_PATTERNS.map((item) => item.value));
-const VALID_SHORTCUTS = new Set(SHORTCUT_PRESETS.map((item) => item.value));
+const VALID_PATTERNS = new Set(FILENAME_PATTERNS.map((i) => i.value));
+const VALID_SHORTCUTS = new Set(SHORTCUT_PRESETS.map((i) => i.value));
 
-const BOOLEAN_SETTING_KEYS = [
+const BOOLEAN_KEYS = [
   'includeToc',
   'showDocMeta',
   'detectDialogue',
@@ -42,7 +42,7 @@ const BOOLEAN_SETTING_KEYS = [
 
 const REDACT_RULE_KEYS = Object.keys(DEFAULT_REDACT_RULES);
 
-const TEMPLATE_SETTING_KEYS = [
+const TEMPLATE_KEYS = [
   'format',
   'pdfStyle',
   'pdfOrientation',
@@ -62,7 +62,7 @@ const TEMPLATE_SETTING_KEYS = [
   'redactEnabled'
 ];
 
-function readJsonSafe(filePath, fallback) {
+function readJson(filePath, fallback) {
   if (!fs.existsSync(filePath)) return fallback;
   try {
     return JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -71,62 +71,38 @@ function readJsonSafe(filePath, fallback) {
   }
 }
 
-function writeJsonFile(filePath, data) {
+function writeJson(filePath, data) {
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
 }
 
-function cloneDefaultSettings() {
+function defaultSettingsCopy() {
   return {
     ...DEFAULT_SETTINGS,
     redactRules: { ...DEFAULT_REDACT_RULES }
   };
 }
 
-/**
- * 对增量或磁盘读取的设置字段执行白名单类型校验
- */
 function mergeValidatedSettings(base, patch = {}) {
   const next = {
     ...base,
     redactRules: { ...DEFAULT_REDACT_RULES, ...(base.redactRules || {}) }
   };
 
-  if (VALID_APPEARANCES.has(patch.appearance)) {
-    next.appearance = patch.appearance;
-  }
-  if (VALID_FORMATS.has(patch.format)) {
-    next.format = patch.format;
-  }
-  if (patch.pdfStyle === 'mobile' || patch.pdfStyle === 'a4') {
-    next.pdfStyle = patch.pdfStyle;
-  }
+  if (VALID_APPEARANCES.has(patch.appearance)) next.appearance = patch.appearance;
+  if (VALID_FORMATS.has(patch.format)) next.format = patch.format;
+  if (patch.pdfStyle === 'mobile' || patch.pdfStyle === 'a4') next.pdfStyle = patch.pdfStyle;
   if (patch.pdfOrientation === 'portrait' || patch.pdfOrientation === 'landscape') {
     next.pdfOrientation = patch.pdfOrientation;
   }
-  if (VALID_MARGINS.has(patch.pdfMargin)) {
-    next.pdfMargin = patch.pdfMargin;
-  }
-  if (VALID_PAGE_NUMBERS.has(patch.pdfPageNumber)) {
-    next.pdfPageNumber = patch.pdfPageNumber;
-  }
-  if (VALID_THEMES.has(patch.theme)) {
-    next.theme = patch.theme;
-  }
-  if (VALID_FONT_SCALES.has(patch.fontScale)) {
-    next.fontScale = patch.fontScale;
-  }
-  if (VALID_LINE_HEIGHTS.has(patch.lineHeight)) {
-    next.lineHeight = patch.lineHeight;
-  }
-  if (VALID_PATTERNS.has(patch.filenamePattern)) {
-    next.filenamePattern = patch.filenamePattern;
-  }
-  if (typeof patch.headerText === 'string') {
-    next.headerText = patch.headerText.trim().slice(0, 40);
-  }
-  if (typeof patch.watermarkText === 'string') {
-    next.watermarkText = patch.watermarkText.trim().slice(0, 32);
-  }
+  if (VALID_MARGINS.has(patch.pdfMargin)) next.pdfMargin = patch.pdfMargin;
+  if (VALID_PAGE_NUMBERS.has(patch.pdfPageNumber)) next.pdfPageNumber = patch.pdfPageNumber;
+  if (VALID_THEMES.has(patch.theme)) next.theme = patch.theme;
+  if (VALID_FONT_SCALES.has(patch.fontScale)) next.fontScale = patch.fontScale;
+  if (VALID_LINE_HEIGHTS.has(patch.lineHeight)) next.lineHeight = patch.lineHeight;
+  if (VALID_PATTERNS.has(patch.filenamePattern)) next.filenamePattern = patch.filenamePattern;
+
+  if (typeof patch.headerText === 'string') next.headerText = patch.headerText.trim().slice(0, 40);
+  if (typeof patch.watermarkText === 'string') next.watermarkText = patch.watermarkText.trim().slice(0, 32);
   if (typeof patch.filenamePrefix === 'string') {
     next.filenamePrefix = patch.filenamePrefix.trim().slice(0, 12) || '秒贴';
   }
@@ -141,43 +117,33 @@ function mergeValidatedSettings(base, patch = {}) {
     }
   }
 
-  for (const key of BOOLEAN_SETTING_KEYS) {
-    if (typeof patch[key] === 'boolean') {
-      next[key] = patch[key];
-    }
+  for (const key of BOOLEAN_KEYS) {
+    if (typeof patch[key] === 'boolean') next[key] = patch[key];
   }
 
   const days = Number(patch.cleanupDays);
-  if (CLEANUP_DAY_OPTIONS.includes(days)) {
-    next.cleanupDays = days;
-  }
+  if (CLEANUP_DAY_OPTIONS.includes(days)) next.cleanupDays = days;
+
   const guardChars = Number(patch.clipboardGuardMinChars);
-  if (GUARD_THRESHOLD_OPTIONS.includes(guardChars)) {
-    next.clipboardGuardMinChars = guardChars;
-  }
+  if (GUARD_THRESHOLD_OPTIONS.includes(guardChars)) next.clipboardGuardMinChars = guardChars;
+
   if (typeof patch.customOutputDir === 'string') {
-    const trimmedDir = patch.customOutputDir.trim().slice(0, 300);
-    if (!trimmedDir) {
+    const dir = patch.customOutputDir.trim().slice(0, 300);
+    if (!dir) {
       next.customOutputDir = '';
-    } else if (path.isAbsolute(trimmedDir) && trimmedDir !== path.parse(trimmedDir).root) {
+    } else if (path.isAbsolute(dir) && dir !== path.parse(dir).root) {
       try {
-        if (fs.existsSync(trimmedDir) && fs.statSync(trimmedDir).isDirectory()) {
-          next.customOutputDir = trimmedDir;
+        if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+          next.customOutputDir = dir;
         }
-      } catch {
-        // 忽略无效目录
-      }
+      } catch {}
     }
   }
-  if (VALID_SHORTCUTS.has(patch.shortcut)) {
-    next.shortcut = patch.shortcut;
-  }
+
+  if (VALID_SHORTCUTS.has(patch.shortcut)) next.shortcut = patch.shortcut;
   return next;
 }
 
-/**
- * 统计输出目录当前实际文件数与占用磁盘字节
- */
 function measureOutputDir(outputDir) {
   if (!fs.existsSync(outputDir)) return { fileCount: 0, totalBytes: 0 };
   let fileCount = 0;
@@ -187,12 +153,10 @@ function measureOutputDir(outputDir) {
     try {
       const stat = fs.statSync(path.join(outputDir, name));
       if (stat.isFile()) {
-        fileCount += 1;
+        fileCount++;
         totalBytes += stat.size;
       }
-    } catch {
-      continue;
-    }
+    } catch {}
   }
   return { fileCount, totalBytes };
 }
@@ -209,25 +173,24 @@ class AppStore {
     fs.mkdirSync(this.userDataDir, { recursive: true });
     fs.mkdirSync(this.defaultOutputDir, { recursive: true });
 
-    const savedSettings = readJsonSafe(this.settingsPath, {});
-    this.settings = mergeValidatedSettings(cloneDefaultSettings(), savedSettings);
+    this.settings = mergeValidatedSettings(defaultSettingsCopy(), readJson(this.settingsPath, {}));
 
-    const savedHistory = readJsonSafe(this.historyPath, []);
+    const savedHistory = readJson(this.historyPath, []);
     this.history = Array.isArray(savedHistory) ? savedHistory.slice(0, HISTORY_LIMIT) : [];
 
-    const savedTemplates = readJsonSafe(this.templatesPath, []);
+    const savedTemplates = readJson(this.templatesPath, []);
     this.customTemplates = Array.isArray(savedTemplates)
       ? savedTemplates.filter((t) => t && t.id && t.name && t.patch).slice(0, CUSTOM_TEMPLATE_LIMIT)
       : [];
 
-    const defaultStats = {
+    const fallbackStats = {
       totalCount: this.history.length,
-      totalChars: this.history.reduce((acc, item) => acc + (Number(item.charCount) || 0), 0),
-      totalBytes: this.history.reduce((acc, item) => acc + (Number(item.sizeBytes) || 0), 0),
+      totalChars: this.history.reduce((sum, item) => sum + (Number(item.charCount) || 0), 0),
+      totalBytes: this.history.reduce((sum, item) => sum + (Number(item.sizeBytes) || 0), 0),
       byFormat: { pdf: 0, docx: 0, png: 0, html: 0, md: 0, txt: 0 },
       byMode: {}
     };
-    const savedStats = readJsonSafe(this.statsPath, null);
+    const savedStats = readJson(this.statsPath, null);
     this.lifetimeStats = savedStats && typeof savedStats === 'object'
       ? {
           totalCount: Number(savedStats.totalCount) || 0,
@@ -243,19 +206,15 @@ class AppStore {
           },
           byMode: savedStats.byMode && typeof savedStats.byMode === 'object' ? { ...savedStats.byMode } : {}
         }
-      : defaultStats;
+      : fallbackStats;
   }
 
   get outputDir() {
     const custom = String(this.settings?.customOutputDir || '').trim();
     if (custom) {
       try {
-        if (fs.existsSync(custom) && fs.statSync(custom).isDirectory()) {
-          return custom;
-        }
-      } catch {
-        // 自定义目录不可用时自动回退默认受管目录
-      }
+        if (fs.existsSync(custom) && fs.statSync(custom).isDirectory()) return custom;
+      } catch {}
     }
     return this.defaultOutputDir;
   }
@@ -269,13 +228,13 @@ class AppStore {
 
   updateSettings(patch = {}) {
     this.settings = mergeValidatedSettings(this.settings, patch);
-    writeJsonFile(this.settingsPath, this.settings);
+    writeJson(this.settingsPath, this.settings);
     return this.getSettings();
   }
 
   resetSettings() {
-    this.settings = cloneDefaultSettings();
-    writeJsonFile(this.settingsPath, this.settings);
+    this.settings = defaultSettingsCopy();
+    writeJson(this.settingsPath, this.settings);
     return this.getSettings();
   }
 
@@ -291,9 +250,9 @@ class AppStore {
     if (this.history.length > HISTORY_LIMIT) {
       this.history = this.history.slice(0, HISTORY_LIMIT);
     }
-    writeJsonFile(this.historyPath, this.history);
+    writeJson(this.historyPath, this.history);
 
-    this.lifetimeStats.totalCount += 1;
+    this.lifetimeStats.totalCount++;
     this.lifetimeStats.totalChars += Number(entry.charCount) || 0;
     this.lifetimeStats.totalBytes += Number(entry.sizeBytes) || 0;
     const fmt = VALID_FORMATS.has(entry.format) ? entry.format : 'pdf';
@@ -301,7 +260,7 @@ class AppStore {
     if (entry.mode) {
       this.lifetimeStats.byMode[entry.mode] = (this.lifetimeStats.byMode[entry.mode] || 0) + 1;
     }
-    writeJsonFile(this.statsPath, this.lifetimeStats);
+    writeJson(this.statsPath, this.lifetimeStats);
 
     return this.getHistory();
   }
@@ -309,16 +268,15 @@ class AppStore {
   updateHistoryItem(id, patch = {}) {
     const idx = this.history.findIndex((item) => item.id === id);
     if (idx === -1) return null;
-    this.history[idx] = {
+    const updated = {
       ...this.history[idx],
       ...patch,
       id: this.history[idx].id,
       updatedAt: new Date().toISOString()
     };
-    // 将刚修改更新的记录提到顶部，方便快速取用
-    const [updated] = this.history.splice(idx, 1);
+    this.history.splice(idx, 1);
     this.history.unshift(updated);
-    writeJsonFile(this.historyPath, this.history);
+    writeJson(this.historyPath, this.history);
     return updated;
   }
 
@@ -326,13 +284,13 @@ class AppStore {
     const idx = this.history.findIndex((item) => item.id === id);
     if (idx === -1) return null;
     const [removed] = this.history.splice(idx, 1);
-    writeJsonFile(this.historyPath, this.history);
+    writeJson(this.historyPath, this.history);
     return removed;
   }
 
   clearHistory() {
     this.history = [];
-    writeJsonFile(this.historyPath, []);
+    writeJson(this.historyPath, []);
     return [];
   }
 
@@ -342,11 +300,10 @@ class AppStore {
 
   saveCustomTemplate({ name, desc = '' } = {}) {
     const cleanName = String(name || '').trim().slice(0, 24);
-    if (!cleanName) {
-      throw new Error('模板名称不能为空');
-    }
+    if (!cleanName) throw new Error('模板名称不能为空');
+
     const patch = {};
-    for (const key of TEMPLATE_SETTING_KEYS) {
+    for (const key of TEMPLATE_KEYS) {
       patch[key] = this.settings[key];
     }
 
@@ -355,7 +312,7 @@ class AppStore {
       builtin: false,
       name: cleanName,
       badge: '自定义',
-      desc: String(desc || '').trim().slice(0, 60) || '用户保存的个人排版参数组合',
+      desc: String(desc || '').trim().slice(0, 60) || '自定义排版预设',
       createdAt: new Date().toISOString(),
       patch
     };
@@ -364,7 +321,7 @@ class AppStore {
     if (this.customTemplates.length > CUSTOM_TEMPLATE_LIMIT) {
       this.customTemplates = this.customTemplates.slice(0, CUSTOM_TEMPLATE_LIMIT);
     }
-    writeJsonFile(this.templatesPath, this.customTemplates);
+    writeJson(this.templatesPath, this.customTemplates);
     return template;
   }
 
@@ -372,7 +329,7 @@ class AppStore {
     const before = this.customTemplates.length;
     this.customTemplates = this.customTemplates.filter((item) => item.id !== id);
     if (this.customTemplates.length !== before) {
-      writeJsonFile(this.templatesPath, this.customTemplates);
+      writeJson(this.templatesPath, this.customTemplates);
       return true;
     }
     return false;
@@ -380,8 +337,7 @@ class AppStore {
 
   applyTemplate(id) {
     const target = this.getTemplates().find((item) => item.id === id);
-    if (!target) return null;
-    return this.updateSettings(target.patch);
+    return target ? this.updateSettings(target.patch) : null;
   }
 
   getStats() {

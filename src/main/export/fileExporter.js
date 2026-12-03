@@ -50,23 +50,20 @@ function allocateUniquePath(dir, fileName) {
   let target = path.join(dir, fileName);
   let seq = 2;
   while (fs.existsSync(target)) {
-    target = path.join(dir, `${parsed.name}_${seq}${parsed.ext}`);
-    seq += 1;
+    target = path.join(dir, `${parsed.name}_${seq++}${parsed.ext}`);
   }
   return target;
 }
 
-/**
- * 若指定了位于受管输出目录内且扩展名一致的覆盖目标路径，则原地覆写，否则分配唯一新文件名
- */
 function resolveOutputFilePath(outputDir, defaultFileName, options = {}) {
   const overwrite = String(options.overwriteFilePath || '').trim();
   if (overwrite) {
     const resolvedDir = path.resolve(outputDir);
     const resolvedTarget = path.resolve(overwrite);
-    const targetExt = path.extname(resolvedTarget).toLowerCase();
-    const expectedExt = path.extname(defaultFileName).toLowerCase();
-    if (path.dirname(resolvedTarget) === resolvedDir && targetExt === expectedExt) {
+    if (
+      path.dirname(resolvedTarget) === resolvedDir &&
+      path.extname(resolvedTarget).toLowerCase() === path.extname(defaultFileName).toLowerCase()
+    ) {
       return { filePath: resolvedTarget, overwritten: true };
     }
   }
@@ -76,27 +73,22 @@ function resolveOutputFilePath(outputDir, defaultFileName, options = {}) {
 function cleanupOldFiles(outputDir, retentionDays) {
   if (!retentionDays || retentionDays <= 0 || !fs.existsSync(outputDir)) return 0;
 
-  const expireBefore = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
   let removed = 0;
   for (const name of fs.readdirSync(outputDir)) {
     if (name.startsWith('.')) continue;
     const fullPath = path.join(outputDir, name);
     try {
       const stat = fs.statSync(fullPath);
-      if (stat.isFile() && stat.mtimeMs < expireBefore) {
+      if (stat.isFile() && stat.mtimeMs < cutoff) {
         fs.unlinkSync(fullPath);
-        removed += 1;
+        removed++;
       }
-    } catch {
-      continue;
-    }
+    } catch {}
   }
   return removed;
 }
 
-/**
- * 离屏渲染矢量 PDF（支持竖向/横向页面、三档边距与页码居中/居右/隐藏控制）
- */
 async function printHtmlToPdf(html, filePath, options = {}) {
   const { BrowserWindow } = require('electron');
   const pdfStyle = options.pdfStyle === 'a4' ? 'a4' : 'mobile';
@@ -107,7 +99,6 @@ async function printHtmlToPdf(html, filePath, options = {}) {
 
   const tmpDir = path.join(path.dirname(filePath), '.tmp');
   fs.mkdirSync(tmpDir, { recursive: true });
-
   const tmpHtml = path.join(tmpDir, `render_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.html`);
   await fs.promises.writeFile(tmpHtml, html, 'utf8');
 
@@ -160,9 +151,6 @@ async function printHtmlToPdf(html, filePath, options = {}) {
   }
 }
 
-/**
- * 离屏渲染高清无损长图 PNG（自动测高，超长文档按安全像素上限优雅分段输出）
- */
 async function renderHtmlToPng(html, filePath, options = {}) {
   const { BrowserWindow } = require('electron');
   const pdfStyle = options.pdfStyle === 'a4' ? 'a4' : 'mobile';
@@ -192,42 +180,39 @@ async function renderHtmlToPng(html, filePath, options = {}) {
     }
   });
 
-  const waitFrame = () => new Promise((resolve) => setTimeout(resolve, 120));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 120));
 
   try {
     await offscreenWin.loadFile(tmpHtml);
-    await waitFrame();
-    const measuredHeight = await offscreenWin.webContents.executeJavaScript(
+    await settle();
+    const measured = await offscreenWin.webContents.executeJavaScript(
       'Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0, 320)',
       true
     );
-    const totalHeight = Math.max(320, Math.ceil(Number(measuredHeight) || 900));
+    const totalHeight = Math.max(320, Math.ceil(Number(measured) || 900));
 
     if (totalHeight <= MAX_SINGLE_PNG_HEIGHT) {
       offscreenWin.setContentSize(viewportWidth, totalHeight);
-      await waitFrame();
+      await settle();
       const shot = await offscreenWin.webContents.capturePage();
-      const pngBuffer = shot.toPNG();
-      await fs.promises.writeFile(filePath, pngBuffer);
+      await fs.promises.writeFile(filePath, shot.toPNG());
       const stat = await fs.promises.stat(filePath);
       return { stat, filePath, partCount: 1, extraFiles: [] };
     }
 
-    // 超长文档按安全高度分段导出，避免 GPU 纹理超限
-    const sliceHeight = MAX_SINGLE_PNG_HEIGHT;
-    const partCount = Math.ceil(totalHeight / sliceHeight);
+    // Slice tall pages into chunks to stay below Chromium's max GPU texture height
+    const partCount = Math.ceil(totalHeight / MAX_SINGLE_PNG_HEIGHT);
     const parsed = path.parse(filePath);
     const createdFiles = [];
 
-    for (let idx = 0; idx < partCount; idx += 1) {
-      const yOffset = idx * sliceHeight;
-      const chunkH = Math.min(sliceHeight, totalHeight - yOffset);
+    for (let idx = 0; idx < partCount; idx++) {
+      const yOffset = idx * MAX_SINGLE_PNG_HEIGHT;
+      const chunkH = Math.min(MAX_SINGLE_PNG_HEIGHT, totalHeight - yOffset);
       offscreenWin.setContentSize(viewportWidth, chunkH);
       await offscreenWin.webContents.executeJavaScript(`window.scrollTo(0, ${yOffset}); true;`, true);
-      await waitFrame();
+      await settle();
       const shot = await offscreenWin.webContents.capturePage();
-      const targetName = `${parsed.name}_P${idx + 1}${parsed.ext}`;
-      const partPath = allocateUniquePath(parsed.dir, targetName);
+      const partPath = allocateUniquePath(parsed.dir, `${parsed.name}_P${idx + 1}${parsed.ext}`);
       await fs.promises.writeFile(partPath, shot.toPNG());
       createdFiles.push(partPath);
     }
@@ -250,7 +235,6 @@ async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date(
   const rawHtml = String(payload.html || '');
   const editedHtml = String(payload.editedHtml || '').trim();
   const images = Array.isArray(payload.images) ? payload.images.filter(Boolean) : [];
-  const preserveRichFormat = options.preserveRichFormat !== false;
   const customTitle = String(options.docOverrides?.customTitle || '').trim();
   const overrideTitle = customTitle || options.overrideTitle || '';
   const renderOptions = {
@@ -263,7 +247,6 @@ async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date(
     isPdfExport: ext === 'pdf'
   };
 
-  // 若用户在右侧成稿区进行了可视化精修，优先直接采用安全净化后的精修终稿
   if (editedHtml) {
     const cleanedEdited = sanitizeEditedDocumentHtml(editedHtml);
     if (cleanedEdited) {
@@ -292,7 +275,7 @@ async function prepareDocumentMarkup(payload, ext, options = {}, now = new Date(
     return { html, title: overrideTitle || title, fileName, mode: 'image' };
   }
 
-  if (preserveRichFormat && shouldUseRichHtml(rawHtml, text)) {
+  if (options.preserveRichFormat !== false && shouldUseRichHtml(rawHtml, text)) {
     const cleaned = sanitizeRichHtml(rawHtml);
     if (cleaned) {
       const inlined = await inlineExternalImages(cleaned);
@@ -446,17 +429,11 @@ async function exportPdfFile(payload, outputDir, options = {}, now = new Date())
   };
 }
 
-/**
- * 统一单次内容导出调度入口（自动执行隐私脱敏预处理后分发至六大格式引擎，兼容精修终稿与原地覆盖）
- */
 async function exportContent(rawPayload, outputDir, settings, now = new Date()) {
   const baseInput = typeof rawPayload === 'string' ? { text: rawPayload } : (rawPayload || {});
   const redacted = redactPayload(baseInput, settings);
-  const editedHtml = String(redacted.payload.editedHtml || '').trim();
-  const input = {
-    ...redacted.payload,
-    editedHtml
-  };
+  const editedHtml = redacted.payload.editedHtml.trim();
+  const input = { ...redacted.payload, editedHtml };
   const docOverrides = baseInput.docOverrides && typeof baseInput.docOverrides === 'object' ? baseInput.docOverrides : {};
   const effectiveSettings = {
     ...settings,
@@ -470,7 +447,7 @@ async function exportContent(rawPayload, outputDir, settings, now = new Date()) 
   if (settings.format === 'txt') {
     const plain = editedHtml
       ? stripHtmlTags(editedHtml).trim()
-      : (String(input.text || '').trim() || stripHtmlTags(input.html || '').trim());
+      : (input.text.trim() || stripHtmlTags(input.html).trim());
     res = await exportTxtFile(plain, outputDir, now, effectiveSettings);
   } else if (settings.format === 'md') {
     const mdPayload = editedHtml ? { ...input, html: editedHtml, text: '' } : input;
@@ -532,9 +509,6 @@ async function readLocalDocumentFile(filePath) {
   };
 }
 
-/**
- * 读取本地图片文件为带图注的 Data URI 对象（供拖拽入窗使用）
- */
 async function readLocalImageFile(filePath) {
   const ext = path.extname(String(filePath || '')).toLowerCase();
   if (!SUPPORTED_IMAGE_EXTENSIONS.includes(ext)) {
@@ -552,9 +526,6 @@ async function readLocalImageFile(filePath) {
   };
 }
 
-/**
- * 批量转档模式一：多文件逐个独立输出
- */
 async function exportBatchFiles(filePaths, outputDir, settings, onProgress = null) {
   const list = Array.isArray(filePaths) ? filePaths.filter(Boolean) : [];
   const results = [];
@@ -562,18 +533,18 @@ async function exportBatchFiles(filePaths, outputDir, settings, onProgress = nul
   let failed = 0;
   const startedAt = Date.now();
 
-  for (let index = 0; index < list.length; index += 1) {
-    const sourcePath = list[index];
+  for (let i = 0; i < list.length; i++) {
+    const sourcePath = list[i];
     const sourceName = path.basename(sourcePath);
     const itemStart = Date.now();
     if (typeof onProgress === 'function') {
-      onProgress({ current: index + 1, total: list.length, sourceName, status: 'processing' });
+      onProgress({ current: i + 1, total: list.length, sourceName, status: 'processing' });
     }
 
     try {
       const payload = await readLocalDocumentFile(sourcePath);
       const generated = await exportContent(payload, outputDir, settings, new Date());
-      succeeded += 1;
+      succeeded++;
       const entry = {
         ok: true,
         sourcePath,
@@ -588,10 +559,10 @@ async function exportBatchFiles(filePaths, outputDir, settings, onProgress = nul
       };
       results.push(entry);
       if (typeof onProgress === 'function') {
-        onProgress({ current: index + 1, total: list.length, sourceName, status: 'done', entry });
+        onProgress({ current: i + 1, total: list.length, sourceName, status: 'done', entry });
       }
     } catch (err) {
-      failed += 1;
+      failed++;
       const entry = {
         ok: false,
         sourcePath,
@@ -601,7 +572,7 @@ async function exportBatchFiles(filePaths, outputDir, settings, onProgress = nul
       };
       results.push(entry);
       if (typeof onProgress === 'function') {
-        onProgress({ current: index + 1, total: list.length, sourceName, status: 'error', entry });
+        onProgress({ current: i + 1, total: list.length, sourceName, status: 'error', entry });
       }
     }
   }
@@ -616,9 +587,6 @@ async function exportBatchFiles(filePaths, outputDir, settings, onProgress = nul
   };
 }
 
-/**
- * 批量转档模式二：合订本合并导出（按序整合多份本地文档为一份带章节标题与总目录的完整文件）
- */
 async function exportMergedBatch(filePaths, outputDir, settings, options = {}, onProgress = null) {
   const list = Array.isArray(filePaths) ? filePaths.filter(Boolean) : [];
   const startedAt = Date.now();
@@ -626,11 +594,11 @@ async function exportMergedBatch(filePaths, outputDir, settings, options = {}, o
   const failedItems = [];
   let totalChars = 0;
 
-  for (let index = 0; index < list.length; index += 1) {
-    const sourcePath = list[index];
+  for (let i = 0; i < list.length; i++) {
+    const sourcePath = list[i];
     const sourceName = path.basename(sourcePath);
     if (typeof onProgress === 'function') {
-      onProgress({ current: index + 1, total: list.length, sourceName, status: 'processing' });
+      onProgress({ current: i + 1, total: list.length, sourceName, status: 'processing' });
     }
 
     try {
@@ -640,7 +608,7 @@ async function exportMergedBatch(filePaths, outputDir, settings, options = {}, o
       totalChars += chapterBody.replace(/\s/g, '').length;
       chapters.push(`## 第 ${chapters.length + 1} 章 · ${chapterTitle}\n\n${chapterBody}`);
       if (typeof onProgress === 'function') {
-        onProgress({ current: index + 1, total: list.length, sourceName, status: 'done' });
+        onProgress({ current: i + 1, total: list.length, sourceName, status: 'done' });
       }
     } catch (err) {
       failedItems.push({
@@ -651,7 +619,7 @@ async function exportMergedBatch(filePaths, outputDir, settings, options = {}, o
         durationMs: 0
       });
       if (typeof onProgress === 'function') {
-        onProgress({ current: index + 1, total: list.length, sourceName, status: 'error' });
+        onProgress({ current: i + 1, total: list.length, sourceName, status: 'error' });
       }
     }
   }
@@ -668,9 +636,8 @@ async function exportMergedBatch(filePaths, outputDir, settings, options = {}, o
   }
 
   const mergeTitle = String(options.mergeTitle || '').trim() || `文档合订本（共${chapters.length}篇）`;
-  const mergedMarkdown = chapters.join('\n\n---\n\n');
   const generated = await exportContent(
-    { text: mergedMarkdown, html: '', images: [] },
+    { text: chapters.join('\n\n---\n\n'), html: '', images: [] },
     outputDir,
     {
       ...settings,

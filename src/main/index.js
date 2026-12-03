@@ -46,12 +46,7 @@ function pushToast(type, message) {
 }
 
 function applyAppearance(appearance) {
-  const mode = appearance === 'light' || appearance === 'dark' ? appearance : 'system';
-  nativeTheme.themeSource = mode;
-}
-
-function getEffectiveColorScheme() {
-  return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  nativeTheme.themeSource = appearance === 'light' || appearance === 'dark' ? appearance : 'system';
 }
 
 async function getAppState() {
@@ -65,7 +60,7 @@ async function getAppState() {
     developerMode: APP_DEVELOPER_MODE,
     platform: process.platform,
     isMac,
-    effectiveColorScheme: getEffectiveColorScheme(),
+    effectiveColorScheme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
     settings,
     formats: FORMAT_OPTIONS,
     appearances: APPEARANCE_OPTIONS,
@@ -149,7 +144,7 @@ function applyLoginItem(openAtLogin) {
       args: isMac ? [] : (enabled ? ['--hidden'] : [])
     });
   } catch (err) {
-    console.warn('[startup] 更新开机启动项失败:', err.message);
+    console.warn('[startup] failed to update login item:', err.message);
   }
 }
 
@@ -244,13 +239,15 @@ function bootstrapApp() {
     cleanupOldFiles(runtime.store.defaultOutputDir, initSettings.cleanupDays);
   }
 
+  const suppressWatcher = () => {
+    if (runtime.watcher) runtime.watcher.suppressNext(3500);
+  };
+
   runtime.converter = createConversionService({
     store: runtime.store,
     onToast: pushToast,
     onStateChange: syncUiState,
-    onBeforeClipboardWrite: () => {
-      if (runtime.watcher) runtime.watcher.suppressNext(3500);
-    }
+    onBeforeClipboardWrite: suppressWatcher
   });
 
   runtime.watcher = createClipboardWatcher({
@@ -258,7 +255,7 @@ function bootstrapApp() {
     getSettings: () => runtime.store.getSettings(),
     getShortcutLabel: resolveShortcutLabel,
     onLongTextDetected: (event) => {
-      runtime.converter.notify('秒贴长文守卫', event.message);
+      runtime.converter.notify('秒贴剪贴板提醒', event.message);
       pushToast('success', event.message);
     }
   });
@@ -282,21 +279,15 @@ function bootstrapApp() {
     getMainWindow: () => runtime.mainWindow,
     onSettingsChanged: handleSettingsChange,
     onStateChange: syncUiState,
-    onBeforeClipboardWrite: () => {
-      if (runtime.watcher) runtime.watcher.suppressNext(3500);
-    }
+    onBeforeClipboardWrite: suppressWatcher
   });
 
-  nativeTheme.on('updated', () => {
-    syncUiState();
-  });
+  nativeTheme.on('updated', syncUiState);
 
   runtime.trayController.init();
   bindGlobalShortcut();
 
-  if (runtime.store.getSettings().openAtLogin) {
-    applyLoginItem(true);
-  }
+  if (initSettings.openAtLogin) applyLoginItem(true);
 
   if (isLaunchedHidden()) {
     if (isMac && app.dock) app.dock.hide();
@@ -318,7 +309,6 @@ if (!app.requestSingleInstanceLock()) {
     globalShortcut.unregisterAll();
   });
 
-  app.on('window-all-closed', () => {
-    // 关闭主窗口后继续常驻系统托盘，保持全局热键实时响应
-  });
+  // Keep running in the tray when all windows are closed so global hotkeys stay active
+  app.on('window-all-closed', () => {});
 }

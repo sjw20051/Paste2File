@@ -1,3 +1,5 @@
+const { FENCE_OPEN_RE, FENCE_CLOSE_RE, isFenceBoundary } = require('./syntax');
+
 const SELF_LABELS = ['我', '用户', '提问', '提问者', '问', 'user', 'you', 'me', 'human', 'q'];
 const ASSISTANT_LABELS = [
   'ai', 'assistant', 'chatgpt', 'gpt', 'claude', 'gemini',
@@ -13,59 +15,56 @@ const QA_PREFIX_RE = new RegExp(`^(${ALL_QA_LABELS.join('|')})\\s*[：:]\\s*(.*)
 const IM_TIME_SUFFIX_RE =
   /^([^\s：:]{1,20}(?:\s[^\s：:]{1,12})?)\s+((?:\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?\s+)?\d{1,2}:\d{2}(?::\d{2})?)$/;
 const IM_TIME_PREFIX_RE = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*([^：:]{1,20})[：:]?\s*(.*)$/;
-const FENCE_OPEN_RE = /^`{3,}([^\s`]*)[^`]*$/;
-const FENCE_CLOSE_RE = /^`{3,}\s*$/;
 
-function matchSpeakerHeader(trimmedLine) {
-  const suffixMatch = trimmedLine.match(IM_TIME_SUFFIX_RE);
-  if (suffixMatch) {
-    const speaker = suffixMatch[1].trim();
+function matchSpeakerHeader(trimmed) {
+  const suffix = trimmed.match(IM_TIME_SUFFIX_RE);
+  if (suffix) {
+    const speaker = suffix[1].trim();
     if (speaker.length <= 20 && !/^[-*#>\d.]+$/.test(speaker)) {
-      return { speaker, time: suffixMatch[2].trim(), firstLine: '' };
+      return { speaker, time: suffix[2].trim(), firstLine: '' };
     }
   }
 
-  const prefixMatch = trimmedLine.match(IM_TIME_PREFIX_RE);
-  if (prefixMatch) {
+  const prefix = trimmed.match(IM_TIME_PREFIX_RE);
+  if (prefix) {
     return {
-      speaker: prefixMatch[2].trim(),
-      time: prefixMatch[1].trim(),
-      firstLine: prefixMatch[3] || ''
+      speaker: prefix[2].trim(),
+      time: prefix[1].trim(),
+      firstLine: prefix[3] || ''
     };
   }
 
-  const qaMatch = trimmedLine.match(QA_PREFIX_RE);
-  if (qaMatch) {
+  const qa = trimmed.match(QA_PREFIX_RE);
+  if (qa) {
     return {
-      speaker: qaMatch[1].trim(),
+      speaker: qa[1].trim(),
       time: '',
-      firstLine: qaMatch[2] || ''
+      firstLine: qa[2] || ''
     };
   }
 
   return null;
 }
 
-function detectDialogueTurns(normalizedText) {
-  const lines = String(normalizedText || '').split('\n');
+function detectDialogueTurns(text) {
+  const lines = String(text || '').split('\n');
   const turns = [];
-  let activeTurn = null;
-  let insideFence = false;
+  let current = null;
+  let inFence = false;
 
   for (const line of lines) {
     const trimmed = line.trim();
-    const isFenceEdge = insideFence ? FENCE_CLOSE_RE.test(trimmed) : FENCE_OPEN_RE.test(trimmed);
-    if (isFenceEdge) {
-      insideFence = !insideFence;
-      if (activeTurn) activeTurn.lines.push(line);
+    if (isFenceBoundary(trimmed, inFence)) {
+      inFence = !inFence;
+      if (current) current.lines.push(line);
       continue;
     }
 
-    if (!insideFence) {
+    if (!inFence) {
       const header = matchSpeakerHeader(trimmed);
       if (header) {
-        if (activeTurn) turns.push(activeTurn);
-        activeTurn = {
+        if (current) turns.push(current);
+        current = {
           speaker: header.speaker,
           time: header.time,
           lines: header.firstLine ? [header.firstLine] : []
@@ -74,42 +73,44 @@ function detectDialogueTurns(normalizedText) {
       }
     }
 
-    if (activeTurn) {
-      activeTurn.lines.push(line);
+    if (current) {
+      current.lines.push(line);
     } else if (trimmed) {
-      activeTurn = { speaker: '', time: '', lines: [line] };
+      current = { speaker: '', time: '', lines: [line] };
     }
   }
 
-  if (activeTurn) turns.push(activeTurn);
+  if (current) turns.push(current);
 
-  // 至少命中两轮明确发言才按对话卡片渲染，避免正文里偶发冒号被误判
-  if (turns.filter((item) => item.speaker).length < 2) {
+  // Require at least two explicit turns so ordinary colons in prose don't trigger chat layout
+  if (turns.filter((t) => t.speaker).length < 2) {
     return null;
   }
 
   return turns
-    .map((item) => ({
-      speaker: item.speaker,
-      time: item.time,
-      body: item.lines.join('\n').trim()
+    .map((t) => ({
+      speaker: t.speaker,
+      time: t.time,
+      body: t.lines.join('\n').trim()
     }))
-    .filter((item) => item.speaker || item.body);
+    .filter((t) => t.speaker || t.body);
 }
 
-function resolveSpeakerRole(speaker, assignedPalette) {
+function resolveSpeakerRole(speaker, palette) {
   if (!speaker) return 'role-note';
   if (SELF_SPEAKER_RE.test(speaker)) return 'role-user';
   if (ASSISTANT_SPEAKER_RE.test(speaker)) return 'role-ai';
 
-  if (!assignedPalette.has(speaker)) {
+  if (!palette.has(speaker)) {
     const roles = ['role-user', 'role-ai', 'role-third'];
-    assignedPalette.set(speaker, roles[assignedPalette.size % roles.length]);
+    palette.set(speaker, roles[palette.size % roles.length]);
   }
-  return assignedPalette.get(speaker);
+  return palette.get(speaker);
 }
 
 module.exports = {
   detectDialogueTurns,
-  resolveSpeakerRole
+  resolveSpeakerRole,
+  FENCE_OPEN_RE,
+  FENCE_CLOSE_RE
 };

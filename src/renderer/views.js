@@ -1,4 +1,6 @@
 window.DesktopViews = (() => {
+  const { el, formatBytes, formatShortTime } = window.RendererDom;
+
   const MODE_LABEL_MAP = {
     dialogue: '对话卡片',
     'rich-html': '图文表格',
@@ -8,38 +10,14 @@ window.DesktopViews = (() => {
     text: '纯文本'
   };
 
-  function el(tag, props = {}, ...children) {
-    const node = document.createElement(tag);
-    for (const [key, val] of Object.entries(props)) {
-      if (key === 'onClick') {
-        node.addEventListener('click', val);
-      } else if (key === 'onInput') {
-        node.addEventListener('input', val);
-      } else if (key === 'style' && typeof val === 'object') {
-        Object.assign(node.style, val);
-      } else if (val !== undefined && val !== null) {
-        node[key] = val;
-      }
-    }
-    for (const child of children) {
-      if (child !== undefined && child !== null) node.append(child);
-    }
-    return node;
-  }
-
-  function formatBytes(bytes) {
-    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  }
-
-  function formatTime(iso) {
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return '';
-    const pad = (v) => String(v).padStart(2, '0');
-    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
+  const FORMAT_NAME_MAP = {
+    pdf: 'PDF',
+    docx: 'Word',
+    png: 'PNG',
+    html: 'HTML',
+    md: 'Markdown',
+    txt: 'TXT'
+  };
 
   function renderRichAttachments(els, html, images, handlers) {
     const hasTable = /<table[\s>]/i.test(html);
@@ -136,12 +114,11 @@ window.DesktopViews = (() => {
 
     (templates || []).forEach((tpl) => {
       const patch = tpl.patch || {};
-      const fmtMap = { pdf: 'PDF', docx: 'Word', png: 'PNG', html: 'HTML', md: 'Markdown', txt: 'TXT' };
-      const fmt = fmtMap[patch.format] || 'PDF';
+      const fmt = FORMAT_NAME_MAP[patch.format] || 'PDF';
       const orient = patch.pdfOrientation === 'landscape' ? '横向 ' : '';
       const style = patch.format === 'md' || patch.format === 'txt'
         ? ''
-        : ` · ${orient}${patch.pdfStyle === 'a4' ? 'A4' : '移动版'} · ${themeNameMap[patch.theme] || '晴空苹果蓝'}`;
+        : ` · ${orient}${patch.pdfStyle === 'a4' ? 'A4' : '移动版'} · ${themeNameMap[patch.theme] || '苹果简报'}`;
 
       container.appendChild(
         el(
@@ -181,28 +158,31 @@ window.DesktopViews = (() => {
     });
   }
 
-  function buildMiniPaperSpecimen(theme) {
+  function buildPaperPreviewCard(theme) {
     const paperStyle = {
       background: theme.paperBg || '#FFFFFF',
       borderColor: theme.ruleColor || '#E5E7EB',
       color: theme.ink || '#18181B'
     };
-    const headClass = `specimen-head specimen-${theme.id}`;
     const headStyle = {
       borderColor: theme.headerBorder || theme.accent,
       '--spec-accent': theme.accent,
       '--spec-ink': theme.ink || '#18181B',
       '--spec-rule': theme.ruleColor || '#E5E7EB'
     };
+    const sampleTitle = theme.id === 'editorial' || theme.id === 'academic'
+      ? 'Aa 宋体'
+      : (theme.id === 'technical' ? '01_SPEC' : 'Aa 标题');
+
     return el(
       'div',
       { className: 'theme-specimen', style: paperStyle },
       el(
         'div',
-        { className: headClass, style: headStyle },
+        { className: `specimen-head specimen-${theme.id}`, style: headStyle },
         el('span', {
           className: 'specimen-title',
-          textContent: theme.id === 'editorial' || theme.id === 'academic' ? 'Aa 典雅' : (theme.id === 'technical' ? '01_SPEC' : 'Aa 标题'),
+          textContent: sampleTitle,
           style: { fontFamily: theme.headingFont || 'inherit', color: theme.ink || '#18181B' }
         }),
         el('span', { className: 'specimen-dot', style: { background: theme.accent } })
@@ -225,7 +205,7 @@ window.DesktopViews = (() => {
             className: `theme-tile ${compact ? 'theme-tile-compact' : ''} ${theme.id === activeThemeId ? 'active' : ''}`,
             onClick: () => onSelect(theme.id)
           },
-          buildMiniPaperSpecimen(theme),
+          buildPaperPreviewCard(theme),
           el(
             'div',
             { className: 'theme-meta-row' },
@@ -269,7 +249,7 @@ window.DesktopViews = (() => {
       els.batchQueueList.appendChild(
         el('div', {
           className: 'empty-state',
-          textContent: '拖入多个 .txt / .md / .html 文件至此窗口，或点击上方“添加文件…”开始排队'
+          textContent: '拖入多个 .txt / .md / .html / .docx 文件至此窗口，或点击上方“+ 添加文件”开始排队'
         })
       );
       return;
@@ -395,8 +375,7 @@ window.DesktopViews = (() => {
     const filtered = history.filter((item) => {
       if (format !== 'all' && item.format !== format) return false;
       if (!keyword) return true;
-      const hay = `${item.fileName || ''} ${item.title || ''} ${item.previewText || ''}`.toLowerCase();
-      return hay.includes(keyword);
+      return `${item.fileName || ''} ${item.title || ''} ${item.previewText || ''}`.toLowerCase().includes(keyword);
     });
 
     els.historyList.innerHTML = '';
@@ -416,9 +395,11 @@ window.DesktopViews = (() => {
       const modeText = MODE_LABEL_MAP[item.mode] ? `${MODE_LABEL_MAP[item.mode]} · ` : '';
       const redactText = item.redactHitCount > 0 ? ` · 脱敏 ${item.redactHitCount} 处` : '';
       const missingText = item.exists ? '' : ' · 已清理';
-      const meta = `${formatTime(item.createdAt)} · ${modeText}${(item.charCount || 0).toLocaleString('zh-CN')} 字 · ${formatBytes(item.sizeBytes)}${redactText}${missingText}`;
+      const meta = `${formatShortTime(item.createdAt)} · ${modeText}${(item.charCount || 0).toLocaleString('zh-CN')} 字 · ${formatBytes(item.sizeBytes)}${redactText}${missingText}`;
       const disabled = !item.exists;
-      const canRestore = Boolean(item.sourceSnapshot && (item.sourceSnapshot.text || item.sourceSnapshot.html || item.sourceSnapshot.editedHtml));
+      const canRestore = Boolean(
+        item.sourceSnapshot && (item.sourceSnapshot.text || item.sourceSnapshot.html || item.sourceSnapshot.editedHtml)
+      );
 
       els.historyList.appendChild(
         el(
@@ -463,8 +444,7 @@ window.DesktopViews = (() => {
       ['版本号', id.version || 'V1.0'],
       ['开发方式', id.developerMode || '个人独立开发']
     ].forEach(([k, v]) => {
-      els.aboutIdentityList.appendChild(el('dt', { textContent: k }));
-      els.aboutIdentityList.appendChild(el('dd', { textContent: v }));
+      els.aboutIdentityList.append(el('dt', { textContent: k }), el('dd', { textContent: v }));
     });
 
     els.aboutEnvList.innerHTML = '';
@@ -475,8 +455,7 @@ window.DesktopViews = (() => {
       ['Node.js', env.nodeVersion || '-'],
       ['Chromium', env.chromeVersion || '-']
     ].forEach(([k, v]) => {
-      els.aboutEnvList.appendChild(el('dt', { textContent: k }));
-      els.aboutEnvList.appendChild(el('dd', { textContent: v }));
+      els.aboutEnvList.append(el('dt', { textContent: k }), el('dd', { textContent: v }));
     });
 
     els.diagChecksList.innerHTML = '';

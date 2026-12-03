@@ -3,9 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow } = require('electron');
 
-const SAMPLE_TEXT = `我：周末聚餐和活动方案太长了，顺便把两个方案的费用做个表格对比吧。
+const SAMPLE_TEXT = `我：周末团建两个方案的费用做个表格对比吧。
 
-AI：没问题！已经为你梳理好清晰表格与流程：
+助手：整理如下：
 
 ### 一、费用对比表
 
@@ -15,9 +15,7 @@ AI：没问题！已经为你梳理好清晰表格与流程：
 | 人均交通 | 60 元 | 20 元 |
 | 人均餐饮 | 150 元 | 180 元 |
 
-> 提示：手机网页版现在支持网格表格与图片合成 PDF！
-
-我：太赞了！`;
+我：收到，按这个核对人数。`;
 
 app.on('window-all-closed', () => {});
 

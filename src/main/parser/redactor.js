@@ -14,57 +14,48 @@ function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * 标准银行卡号 Luhn（模 10）校验，避免误伤 16-19 位业务订单号或物流单号
- */
+// Check Luhn checksum on 16-19 digit sequences so order/tracking IDs aren't masked as bank cards
 function isValidLuhn(digits) {
   if (!/^\d{16,19}$/.test(digits)) return false;
   let sum = 0;
-  let doubleIt = false;
-  for (let i = digits.length - 1; i >= 0; i -= 1) {
+  let shouldDouble = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
     let n = digits.charCodeAt(i) - 48;
-    if (doubleIt) {
+    if (shouldDouble) {
       n *= 2;
       if (n > 9) n -= 9;
     }
     sum += n;
-    doubleIt = !doubleIt;
+    shouldDouble = !shouldDouble;
   }
   return sum % 10 === 0;
 }
 
-/**
- * 解析用户自定义脱敏词典（支持换行/中文逗号分隔；支持“原词=>替换词”格式）
- */
 function parseCustomTerms(rawTerms) {
-  const entries = [];
   const raw = String(rawTerms || '').trim();
-  if (!raw) return entries;
+  if (!raw) return [];
 
+  const entries = [];
   for (const token of raw.split(/[\r\n,，;；]+/)) {
     const line = token.trim();
     if (!line) continue;
-    const arrowIdx = line.indexOf('=>');
-    if (arrowIdx > 0) {
-      const from = line.slice(0, arrowIdx).trim();
-      const to = line.slice(arrowIdx + 2).trim() || '•••';
+    const sep = line.indexOf('=>');
+    if (sep > 0) {
+      const from = line.slice(0, sep).trim();
+      const to = line.slice(sep + 2).trim() || '•••';
       if (from) entries.push({ from, to });
     } else {
       entries.push({ from: line, to: '•••' });
     }
   }
-  // 优先匹配较长词条，防止短词提前截断
+  // Longer phrases first to avoid partial prefix masking
   return entries.sort((a, b) => b.from.length - a.from.length);
 }
 
-/**
- * 对纯文本段落执行全套规则脱敏并累计命中统计
- */
-function applyRedactionToSegment(segment, rules, customEntries, counts) {
-  let out = String(segment || '');
-  if (!out) return out;
-
-  const bump = (key) => {
+function applyRules(segment, rules, customEntries, counts) {
+  if (!segment) return segment;
+  let out = String(segment);
+  const hit = (key) => {
     counts[key] = (counts[key] || 0) + 1;
   };
 
@@ -72,14 +63,14 @@ function applyRedactionToSegment(segment, rules, customEntries, counts) {
     out = out.replace(
       /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})\b/g,
       () => {
-        bump('secretKey');
+        hit('secretKey');
         return '[已脱敏密钥]';
       }
     );
     out = out.replace(
       /\b(Bearer\s+)[A-Za-z0-9._-]{16,}\b/gi,
       (_, prefix) => {
-        bump('secretKey');
+        hit('secretKey');
         return `${prefix}[已脱敏令牌]`;
       }
     );
@@ -89,7 +80,7 @@ function applyRedactionToSegment(segment, rules, customEntries, counts) {
     out = out.replace(
       /(?<!\d)([1-9]\d{5})(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}([0-9Xx])(?!\d)/g,
       (full) => {
-        bump('idCard');
+        hit('idCard');
         return `${full.slice(0, 4)}••••••••••${full.slice(-4)}`;
       }
     );
@@ -99,9 +90,8 @@ function applyRedactionToSegment(segment, rules, customEntries, counts) {
     out = out.replace(
       /(?<!\d)(\d{4})(?:[ -]?\d{4}){2,3}[ -]?(\d{3,4})(?!\d)/g,
       (full, head, tail) => {
-        const digits = full.replace(/[ -]/g, '');
-        if (!isValidLuhn(digits)) return full;
-        bump('bankCard');
+        if (!isValidLuhn(full.replace(/[ -]/g, ''))) return full;
+        hit('bankCard');
         return `${head} •••• •••• ${tail}`;
       }
     );
@@ -111,7 +101,7 @@ function applyRedactionToSegment(segment, rules, customEntries, counts) {
     out = out.replace(
       /(?<!\d)(1[3-9]\d)([ -]?)(\d{4})\2(\d{4})(?!\d)/g,
       (_, p1, sep, _p2, p3) => {
-        bump('phone');
+        hit('phone');
         return `${p1}${sep}••••${sep}${p3}`;
       }
     );
@@ -121,11 +111,9 @@ function applyRedactionToSegment(segment, rules, customEntries, counts) {
     out = out.replace(
       /\b([A-Za-z0-9._%+-]{1,64})@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g,
       (_, user, domain) => {
-        bump('email');
-        const maskedUser = user.length <= 2
-          ? `${user[0]}•••`
-          : `${user.slice(0, 2)}•••${user.slice(-1)}`;
-        return `${maskedUser}@${domain}`;
+        hit('email');
+        const masked = user.length <= 2 ? `${user[0]}•••` : `${user.slice(0, 2)}•••${user.slice(-1)}`;
+        return `${masked}@${domain}`;
       }
     );
   }
@@ -135,16 +123,15 @@ function applyRedactionToSegment(segment, rules, customEntries, counts) {
       /(?<!\d)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?!\d)/g,
       (full, a, b, c, d) => {
         if ([a, b, c, d].some((n) => Number(n) > 255)) return full;
-        bump('ipv4');
+        hit('ipv4');
         return `${a}.•.•.${d}`;
       }
     );
   }
 
   for (const item of customEntries) {
-    const re = new RegExp(escapeRegExp(item.from), 'g');
-    out = out.replace(re, () => {
-      bump('custom');
+    out = out.replace(new RegExp(escapeRegExp(item.from), 'g'), () => {
+      hit('custom');
       return item.to;
     });
   }
@@ -152,7 +139,7 @@ function applyRedactionToSegment(segment, rules, customEntries, counts) {
   return out;
 }
 
-function buildSummary(counts) {
+function summarizeHits(counts) {
   let hitCount = 0;
   const parts = [];
   for (const [key, count] of Object.entries(counts)) {
@@ -171,11 +158,11 @@ function redactText(text, options = {}) {
   const rules = { ...DEFAULT_REDACT_RULES, ...(options.redactRules || {}) };
   const customEntries = parseCustomTerms(options.customRedactTerms);
   const counts = {};
-  const redacted = applyRedactionToSegment(text, rules, customEntries, counts);
-  return { text: redacted, ...buildSummary(counts) };
+  const redacted = applyRules(String(text || ''), rules, customEntries, counts);
+  return { text: redacted, ...summarizeHits(counts) };
 }
 
-// 仅处理标签外的文本片段，避免误伤属性和 Base64 图片
+// Mask text nodes only so tag attributes and base64 image URIs stay intact
 function redactHtml(html, options = {}) {
   const source = String(html || '');
   if (!source) return { html: '', hitCount: 0, counts: {}, summaryText: '未检测到敏感信息' };
@@ -184,15 +171,12 @@ function redactHtml(html, options = {}) {
   const customEntries = parseCustomTerms(options.customRedactTerms);
   const counts = {};
 
-  const parts = source.split(/(<[^>]+>)/g);
-  const result = parts
-    .map((part) => {
-      if (!part || part.startsWith('<')) return part;
-      return applyRedactionToSegment(part, rules, customEntries, counts);
-    })
+  const out = source
+    .split(/(<[^>]+>)/g)
+    .map((chunk) => (!chunk || chunk.startsWith('<') ? chunk : applyRules(chunk, rules, customEntries, counts)))
     .join('');
 
-  return { html: result, ...buildSummary(counts) };
+  return { html: out, ...summarizeHits(counts) };
 }
 
 function redactPayload(payload = {}, settings = {}) {
@@ -215,8 +199,7 @@ function redactPayload(payload = {}, settings = {}) {
   const htmlRes = html ? redactHtml(html, settings) : { html: '', hitCount: 0, counts: {}, summaryText: '未检测到敏感信息' };
   const editedRes = editedHtml ? redactHtml(editedHtml, settings) : { html: '', hitCount: 0, counts: {}, summaryText: '未检测到敏感信息' };
 
-  // 若存在精修终稿，以精修终稿命中数优先；否则在 text/html 中取较大集合，避免重复计数
-  const primaryStats = editedHtml
+  const primary = editedHtml
     ? editedRes
     : (textRes.hitCount >= htmlRes.hitCount ? textRes : htmlRes);
 
@@ -229,9 +212,9 @@ function redactPayload(payload = {}, settings = {}) {
       images
     },
     applied: true,
-    hitCount: primaryStats.hitCount,
-    counts: primaryStats.counts,
-    summaryText: primaryStats.summaryText
+    hitCount: primary.hitCount,
+    counts: primary.counts,
+    summaryText: primary.summaryText
   };
 }
 

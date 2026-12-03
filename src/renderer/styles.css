@@ -23,7 +23,7 @@ html[data-theme="light"] {
   --accent: #5f55f5;
   --accent-hover: #4f46e5;
   --accent-tint: #eef0ff;
-  --brand-grad: linear-gradient(135deg, #7c3aed 0%, #ec4899 56%, #3b82f6 100%);
+  --brand-grad: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%);
 
   --cta-bg: #18181b;
   --cta-hover: #27272a;
@@ -35,7 +35,6 @@ html[data-theme="light"] {
   --paper-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 10px 28px rgba(15, 23, 42, 0.06);
   --dialog-shadow: 0 22px 58px rgba(15, 23, 42, 0.18), 0 2px 10px rgba(15, 23, 42, 0.06);
 
-  /* 浮层毛玻璃与过渡曲线 */
   --glass-bg: rgba(255, 255, 255, 0.8);
   --glass-border: rgba(255, 255, 255, 0.75);
   --glass-ring: rgba(15, 23, 42, 0.09);
@@ -82,7 +81,7 @@ html[data-theme="dark"] {
   --accent: #818cf8;
   --accent-hover: #6366f1;
   --accent-tint: rgba(129, 140, 248, 0.16);
-  --brand-grad: linear-gradient(135deg, #8b5cf6 0%, #f472b6 56%, #60a5fa 100%);
+  --brand-grad: linear-gradient(135deg, #6366f1 0%, #3b82f6 100%);
 
   --cta-bg: #f4f4f5;
   --cta-hover: #ffffff;
@@ -147,7 +146,6 @@ body {
   white-space: nowrap;
 }
 
-/* 外层框架 */
 .app-frame {
   height: 100vh;
   display: flex;
@@ -155,7 +153,6 @@ body {
   background: var(--shell-bg);
 }
 
-/* 顶部 44px 命令栏 */
 .top-chrome {
   height: 44px;
   padding: 0 10px 0 12px;
@@ -224,7 +221,7 @@ body.platform-win .traffic-spacer {
   background: var(--seg-track);
 }
 
-/* 顶部居中搜索/命令胶囊 */
+/* Command bar */
 .command-search-pill {
   width: 340px;
   max-width: 42vw;
@@ -274,14 +271,6 @@ body.platform-win .traffic-spacer {
   border: 1px solid var(--line);
 }
 
-.cmd-sparkle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: 1px;
-}
-
-/* 顶部右侧胶囊与主操作按钮 */
 .chrome-right {
   display: flex;
   align-items: center;
@@ -382,7 +371,7 @@ body.platform-win .traffic-spacer {
   opacity: 0.72;
 }
 
-/* 主体区：左侧导航轨 + 右侧内容画布 */
+/* Main layout & sidebar rail */
 .shell-body {
   flex: 1;
   min-height: 0;
@@ -392,7 +381,7 @@ body.platform-win .traffic-spacer {
   position: relative;
 }
 
-/* 左侧固定占位槽：悬停悬浮展开时不挤压右侧画布，钉住后才平滑扩宽 */
+/* Fixed-width slot so hover expansion overlays without reflowing the stage */
 .rail-slot {
   width: 64px;
   flex-shrink: 0;
@@ -405,7 +394,6 @@ body.platform-win .traffic-spacer {
   width: 204px;
 }
 
-/* 深色磨砂毛玻璃全局导航轨（支持悬停悬浮展开 + macOS Dock 邻近弹性缩放） */
 .global-rail {
   position: absolute;
   top: 0;
@@ -652,7 +640,7 @@ body.platform-win .traffic-spacer {
   align-items: center;
 }
 
-/* 右侧主内容区 */
+/* Stage container */
 .workspace-card {
   flex: 1;
   min-width: 0;
@@ -692,7 +680,7 @@ body.platform-win .traffic-spacer {
   color: var(--ink);
 }
 
-/* 顶栏毛玻璃主题速换胶囊与弹出卡片 */
+/* Theme switcher */
 .theme-popover-wrap {
   position: relative;
   display: inline-flex;
@@ -743,7 +731,7 @@ body.platform-win .traffic-spacer {
   transform: rotate(180deg);
 }
 
-/* 通用弹出浮层 */
+/* Popover surface */
 @keyframes glassPop {
   from {
     opacity: 0;
@@ -859,7 +847,6 @@ body.platform-win .traffic-spacer {
   box-shadow: var(--seg-shadow);
 }
 
-/* 顶部异常/权限提示条 */
 .notice-strip {
   padding: 7px 18px;
   font-size: 12px;
@@ -899,7 +886,6 @@ body.platform-win .traffic-spacer {
   cursor: pointer;
 }
 
-/* 视图面板基础 */
 .view-panel {
   display: none;
   flex: 1;
@@ -920,7 +906,7 @@ body.platform-win .traffic-spacer {
   background: var(--board-bg);
 }
 
-/* 视图 1：双屏工作台 */
+/* Split workspace */
 .split-canvas {
   flex: 1;
   min-height: 0;
@@ -1085,7 +1071,7 @@ body.platform-win .traffic-spacer {
   color: var(--ink-2);
 }
 
-/* 可视化精修毛玻璃格式化条 */
+/* Inline format toolbar */
 .visual-edit-bar {
   margin: 8px 16px 0;
   padding: 5px 8px;
@@ -1160,7 +1146,7 @@ body.platform-win .traffic-spacer {
   font-weight: 600;
 }
 
-/* 无打扰一键撤销/恢复提示条 */
+/* Undo & overwrite banners */
 .undo-banner {
   padding: 6px 14px;
   border-top: 1px solid var(--line);
@@ -1207,7 +1193,6 @@ body.platform-win .traffic-spacer {
   background: rgba(245, 158, 11, 0.16);
 }
 
-/* 历史文档二次修改覆盖提示条 */
 .overwrite-banner {
   padding: 6px 14px;
   border-top: 1px solid var(--line);
@@ -1410,7 +1395,6 @@ body.platform-win .traffic-spacer {
   flex-shrink: 0;
 }
 
-/* 纯净文档正文编辑区 */
 .raw-editor {
   flex: 1;
   width: 100%;
@@ -1429,7 +1413,6 @@ body.platform-win .traffic-spacer {
   color: var(--ink-3);
 }
 
-/* 图片附件条 */
 .image-strip {
   max-height: 136px;
   overflow-y: auto;
@@ -1504,7 +1487,6 @@ body.platform-win .traffic-spacer {
   cursor: not-allowed;
 }
 
-/* 编辑器底部双行操控条 */
 .editor-footer {
   padding: 9px 14px 10px;
   border-top: 1px solid var(--line);
@@ -1559,7 +1541,7 @@ body.platform-win .traffic-spacer {
   padding: 0 10px;
 }
 
-/* 右半屏：实时预览区 */
+/* Preview pane */
 .preview-doc-title {
   font-size: 12px;
   font-weight: 600;
@@ -1672,7 +1654,6 @@ body.platform-win .traffic-spacer {
   background: #ffffff;
 }
 
-/* 底部 30px 状态栏 */
 .status-bar {
   height: 30px;
   padding: 0 16px;
@@ -1704,7 +1685,7 @@ body.platform-win .traffic-spacer {
   font-weight: 500;
 }
 
-/* 视图 2-5：通用内容面板 */
+/* Settings, batch & history panels */
 .board-container {
   width: 100%;
   max-width: 880px;
@@ -1748,7 +1729,6 @@ body.platform-win .traffic-spacer {
   gap: 6px;
 }
 
-/* 通用按钮与分段控件 */
 .inline-seg {
   display: inline-flex;
   background: var(--seg-track);
@@ -1877,7 +1857,6 @@ body.platform-win .traffic-spacer {
   min-width: 150px;
 }
 
-/* 设置行与高密度分割线 */
 .pref-rows {
   border-top: 1px solid var(--line);
 }
@@ -1933,7 +1912,6 @@ body.platform-win .traffic-spacer {
   flex-wrap: wrap;
 }
 
-/* 靛紫现代开关 */
 .mac-switch {
   position: relative;
   display: inline-block;
@@ -2000,7 +1978,6 @@ body.platform-win .traffic-spacer {
   margin: 0;
 }
 
-/* 模板列表 */
 .template-list {
   border-top: 1px solid var(--line);
 }
@@ -2057,7 +2034,7 @@ body.platform-win .traffic-spacer {
   color: var(--ink-3);
 }
 
-/* 视觉主题 8 套实体纸张微缩卡片选择器 */
+/* Theme cards */
 .theme-swatches {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2113,7 +2090,6 @@ body.platform-win .traffic-spacer {
   font-size: 11.5px;
 }
 
-/* 迷你实体纸张样张 */
 .theme-specimen {
   width: 100%;
   height: 54px;
@@ -2236,7 +2212,6 @@ body.platform-win .traffic-spacer {
   line-height: 1.35;
 }
 
-/* 快捷键选择网格 */
 .shortcut-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2279,7 +2254,6 @@ body.platform-win .traffic-spacer {
   color: var(--ink-3);
 }
 
-/* 批量 & 历史通用列表与统计条 */
 .action-bar-row {
   display: flex;
   align-items: center;
@@ -2374,7 +2348,6 @@ body.platform-win .traffic-spacer {
   gap: 8px;
 }
 
-/* 马卡龙柔和格式胶囊 */
 .fmt-text {
   font-size: 10px;
   font-weight: 700;
@@ -2433,7 +2406,6 @@ html[data-theme="dark"] .fmt-text.fmt-txt { background: rgba(148, 163, 184, 0.16
   color: var(--ink-3);
 }
 
-/* 统计条 */
 .summary-strip {
   display: flex;
   align-items: baseline;
@@ -2477,7 +2449,6 @@ html[data-theme="dark"] .fmt-text.fmt-txt { background: rgba(148, 163, 184, 0.16
   align-self: center;
 }
 
-/* 运行诊断双栏 */
 .diag-two-col {
   display: grid;
   grid-template-columns: 1fr 1.25fr;
@@ -2565,7 +2536,7 @@ html[data-theme="dark"] .fmt-text.fmt-txt { background: rgba(148, 163, 184, 0.16
   gap: 5px;
 }
 
-/* ⌘K 命令面板 */
+/* Command palette */
 .cmd-backdrop {
   position: fixed;
   inset: 0;
@@ -2695,7 +2666,7 @@ html[data-theme="dark"] .fmt-text.fmt-txt { background: rgba(148, 163, 184, 0.16
   color: var(--ink-3);
 }
 
-/* 拖拽遮罩与 Toast */
+/* Drop overlay & toast */
 .drop-overlay {
   position: fixed;
   inset: 0;

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { clipboard, Notification, shell } = require('electron');
-const { getPasteKeyLabel } = require('./config');
+const { getPasteKeyLabel, formatBytes } = require('./config');
 const {
   exportContent,
   exportBatchFiles,
@@ -10,12 +10,6 @@ const {
 } = require('./export/fileExporter');
 const { stripHtmlTags } = require('./parser/htmlSanitizer');
 const { copyFileToClipboard, copyFileAndPaste } = require('./platform/bridge');
-
-function formatBytes(bytes) {
-  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 function readClipboardContent() {
   const text = clipboard.readText() || '';
@@ -27,7 +21,7 @@ function readClipboardContent() {
       images.push({ src: img.toDataURL(), caption: '剪贴板截图' });
     }
   } catch (err) {
-    console.warn('[clipboard] 跳过无法解析的剪贴板图片:', err.message);
+    console.warn('[clipboard] failed to decode image:', err.message);
   }
   return { text, html, images };
 }
@@ -44,6 +38,7 @@ function normalizePayload(payload) {
     : null;
   const plainText = (editedHtml ? stripHtmlTags(editedHtml).trim() : '') || text.trim() || stripHtmlTags(html).trim();
   const hasImages = images.length > 0 || /<img[\s>]/i.test(html) || /<img[\s>]/i.test(editedHtml);
+
   return {
     text,
     html,
@@ -129,32 +124,30 @@ function buildFeedbackMessage(generated, bridge, openAfter) {
 }
 
 function buildSourceSnapshot(input) {
-  const MAX_SNAPSHOT_CHARS = 65536;
-  const text = String(input.text || '').slice(0, MAX_SNAPSHOT_CHARS);
-  const rawHtml = String(input.html || '');
-  const rawEdited = String(input.editedHtml || '');
-  // 跳过包含巨型内联图片的数据，避免 history.json 体积膨胀
-  const html = rawHtml.length <= MAX_SNAPSHOT_CHARS && !/data:image\/[^"']{4096,}/i.test(rawHtml)
-    ? rawHtml
+  const MAX_CHARS = 65536;
+  const text = input.text.slice(0, MAX_CHARS);
+  // Skip snapshotting HTML blobs containing large base64 images so history.json stays small
+  const html = input.html.length <= MAX_CHARS && !/data:image\/[^"']{4096,}/i.test(input.html)
+    ? input.html
     : '';
-  const editedHtml = rawEdited.length <= MAX_SNAPSHOT_CHARS && !/data:image\/[^"']{4096,}/i.test(rawEdited)
-    ? rawEdited
+  const editedHtml = input.editedHtml.length <= MAX_CHARS && !/data:image\/[^"']{4096,}/i.test(input.editedHtml)
+    ? input.editedHtml
     : '';
   if (!text && !html && !editedHtml) return null;
+
   return {
     text,
     html,
     editedHtml,
     customFileName: input.customFileName || '',
-    docOverrides: input.docOverrides && typeof input.docOverrides === 'object' ? input.docOverrides : {},
-    imageCount: Array.isArray(input.images) ? input.images.length : 0,
-    truncated: String(input.text || '').length > MAX_SNAPSHOT_CHARS
+    docOverrides: input.docOverrides,
+    imageCount: input.images.length,
+    truncated: input.text.length > MAX_CHARS
   };
 }
 
 function buildHistoryRecord(generated, input, durationMs = 0) {
   const plainText = input.plainText || '';
-  const hasImages = Boolean(input.hasImages);
   return {
     id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     title: generated.title,
@@ -170,7 +163,7 @@ function buildHistoryRecord(generated, input, durationMs = 0) {
     redactHitCount: generated.redactHitCount || 0,
     partCount: generated.partCount || 1,
     createdAt: new Date().toISOString(),
-    previewText: plainText.replace(/\s+/g, ' ').slice(0, 100) || (hasImages ? '[图片文档]' : ''),
+    previewText: plainText.replace(/\s+/g, ' ').slice(0, 100) || (input.hasImages ? '[图片文档]' : ''),
     sourceSnapshot: buildSourceSnapshot(input)
   };
 }
@@ -182,6 +175,19 @@ async function deliverGeneratedFile(filePath, { openAfter, autoPaste, allowAutoP
     return res;
   }
   return copyFileAndPaste(filePath, { autoPaste: Boolean(autoPaste && allowAutoPaste) });
+}
+
+function resolveOverwritePath(target, outputDir) {
+  if (!target || !target.filePath) return '';
+  try {
+    const realRoot = fs.realpathSync(outputDir);
+    const candidate = path.resolve(target.filePath);
+    const parent = path.dirname(candidate);
+    if (fs.existsSync(parent) && fs.realpathSync(parent) === realRoot) {
+      return path.join(realRoot, path.basename(candidate));
+    }
+  } catch {}
+  return '';
 }
 
 function createConversionService({ store, onToast, onStateChange, onBeforeClipboardWrite = null }) {
@@ -211,18 +217,8 @@ function createConversionService({ store, onToast, onStateChange, onBeforeClipbo
     const startedAt = Date.now();
     try {
       const exportPayload = { ...input };
-      if (input.overwriteTarget && input.overwriteTarget.filePath) {
-        try {
-          const realRoot = fs.realpathSync(store.outputDir);
-          const candidate = path.resolve(input.overwriteTarget.filePath);
-          const candidateDir = fs.existsSync(path.dirname(candidate)) ? fs.realpathSync(path.dirname(candidate)) : '';
-          if (candidateDir === realRoot) {
-            exportPayload.overwriteFilePath = path.join(realRoot, path.basename(candidate));
-          }
-        } catch {
-          // 路径越界或不可用时自动退回新建唯一文件
-        }
-      }
+      const overwriteFilePath = resolveOverwritePath(input.overwriteTarget, store.outputDir);
+      if (overwriteFilePath) exportPayload.overwriteFilePath = overwriteFilePath;
 
       const generated = await exportContent(exportPayload, store.outputDir, settings, new Date());
       const record = buildHistoryRecord(generated, input, Date.now() - startedAt);
@@ -246,6 +242,7 @@ function createConversionService({ store, onToast, onStateChange, onBeforeClipbo
       } else {
         store.addHistory(record);
       }
+
       if (!settings.customOutputDir) {
         cleanupOldFiles(store.defaultOutputDir, settings.cleanupDays);
       }
@@ -274,9 +271,8 @@ function createConversionService({ store, onToast, onStateChange, onBeforeClipbo
   }
 
   function convertClipboard({ fromHotkey = false, autoPaste = null, openAfter = false } = {}) {
-    const shouldAutoPaste = autoPaste !== null ? autoPaste : fromHotkey;
     return convertPayload(readClipboardContent(), {
-      autoPaste: shouldAutoPaste,
+      autoPaste: autoPaste !== null ? autoPaste : fromHotkey,
       openAfter,
       source: fromHotkey ? 'hotkey' : 'clipboard'
     });
@@ -368,12 +364,11 @@ function createConversionService({ store, onToast, onStateChange, onBeforeClipbo
       await fs.promises.copyFile(generated.filePath, targetFilePath);
       const finalStat = await fs.promises.stat(targetFilePath);
 
-      // 若超长 PNG 生成多张分段图，一并复制到目标目录
       const extraSaved = [];
-      if (Array.isArray(generated.extraFiles) && generated.extraFiles.length > 0) {
-        for (let idx = 0; idx < generated.extraFiles.length; idx += 1) {
-          const extraDest = path.join(targetParsed.dir, `${targetParsed.name}_P${idx + 2}${targetParsed.ext}`);
-          await fs.promises.copyFile(generated.extraFiles[idx], extraDest);
+      if (Array.isArray(generated.extraFiles)) {
+        for (let i = 0; i < generated.extraFiles.length; i++) {
+          const extraDest = path.join(targetParsed.dir, `${targetParsed.name}_P${i + 2}${targetParsed.ext}`);
+          await fs.promises.copyFile(generated.extraFiles[i], extraDest);
           extraSaved.push(extraDest);
         }
       }

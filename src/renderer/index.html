@@ -9,7 +9,6 @@
 </head>
 <body>
   <div class="app-frame">
-    <!-- 顶部栏 -->
     <header class="top-chrome">
       <div class="chrome-left">
         <div class="traffic-spacer" aria-hidden="true"></div>
@@ -18,16 +17,14 @@
             <svg width="16" height="16" viewBox="0 0 28 28" fill="none">
               <defs>
                 <linearGradient id="mtTopGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#6D28D9"/>
-                  <stop offset="52%" stop-color="#EC4899"/>
-                  <stop offset="100%" stop-color="#3B82F6"/>
+                  <stop offset="0%" stop-color="#3730A3"/>
+                  <stop offset="100%" stop-color="#2563EB"/>
                 </linearGradient>
               </defs>
               <rect x="1" y="1" width="26" height="26" rx="7" fill="url(#mtTopGrad)"/>
               <path d="M8.8 7H16.2L19.8 10.6V20C19.8 20.7 19.2 21.2 18.5 21.2H8.8C8.1 21.2 7.5 20.7 7.5 20V8.2C7.5 7.5 8.1 7 8.8 7Z" fill="#FFFFFF"/>
-              <path d="M16.2 7V10.6H19.8L16.2 7Z" fill="#E9D5FF"/>
-              <path d="M10.4 13.6H16.2M10.4 16.5H13.6" stroke="#5B21B6" stroke-width="1.7" stroke-linecap="round"/>
-              <path d="M16.5 15.8L15 18.3H16.6L15.8 20.3L18.4 17.5H16.8L17.4 15.8H16.5Z" fill="#DB2777"/>
+              <path d="M16.2 7V10.6H19.8L16.2 7Z" fill="#DBEAFE"/>
+              <path d="M10.4 13.6H16.6M10.4 16.8H14.6" stroke="#1E40AF" stroke-width="1.7" stroke-linecap="round"/>
             </svg>
           </span>
           <span id="brandShortName" class="workspace-name">秒贴</span>
@@ -36,7 +33,6 @@
         </div>
       </div>
 
-      <!-- 居中命令检索胶囊 -->
       <button id="btnOpenCommandPalette" class="command-search-pill" type="button" title="打开全局快捷指令与搜索 (⌘K)">
         <svg class="cmd-search-icon" viewBox="0 0 16 16" fill="none">
           <circle cx="7.2" cy="7.2" r="4.6" stroke="currentColor" stroke-width="1.4"/>
@@ -44,23 +40,10 @@
         </svg>
         <span class="cmd-search-placeholder">搜索指令、模板或历史记录…</span>
         <kbd class="cmd-kbd" id="cmdKbdHint">⌘K</kbd>
-        <span class="cmd-sparkle" aria-hidden="true">
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
-            <defs>
-              <linearGradient id="sparkGrad" x1="2" y1="2" x2="14" y2="14" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#7C3AED"/>
-                <stop offset="55%" stop-color="#EC4899"/>
-                <stop offset="100%" stop-color="#3B82F6"/>
-              </linearGradient>
-            </defs>
-            <path d="M8 1.5L9.5 6.5L14.5 8L9.5 9.5L8 14.5L6.5 9.5L1.5 8L6.5 6.5L8 1.5Z" fill="url(#sparkGrad)"/>
-          </svg>
-        </span>
       </button>
 
-      <!-- 右侧全局状态与黑底主按钮 -->
       <div class="chrome-right">
-        <label class="redact-pill-toggle" title="在预览与全部 6 种导出格式前自动打码手机号、邮箱、身份证与密钥">
+        <label class="redact-pill-toggle" title="在预览与全部导出格式前自动打码手机号、邮箱、身份证与密钥">
           <input type="checkbox" id="chkQuickRedact" />
           <span class="redact-dot"></span>
           <span id="quickRedactLabel">隐私脱敏</span>
@@ -68,16 +51,14 @@
 
         <span id="accessibilityOkBadge" class="auto-paste-pill hidden" title="系统辅助功能权限已开启">自动粘贴</span>
 
-        <button id="btnConvertClipboard" class="chrome-primary-btn" type="button" title="直接把系统剪贴板里刚复制的内容转为文件（要导出左侧编辑稿请点底部按钮）">
+        <button id="btnConvertClipboard" class="chrome-primary-btn" type="button" title="直接把系统剪贴板内容转为文件（导出左侧编辑稿请点底部按钮）">
           <span>+ 转剪贴板</span>
           <span id="hotkeyBadge" class="chrome-kbd">⌘⇧V</span>
         </button>
       </div>
     </header>
 
-    <!-- 主体区域：左侧导航轨 + 右侧内容区 -->
     <div class="shell-body">
-      <!-- 固定宽度占位槽（悬停悬浮展开时不挤压右侧画布，钉住时平滑扩宽） -->
       <div class="rail-slot" id="railSlot">
         <aside class="global-rail" id="globalRail" aria-label="主导航">
           <div class="rail-top-row">
@@ -99,11 +80,11 @@
               </span>
               <span class="rail-text-col">
                 <span class="rail-label">工作台</span>
-                <span class="rail-sub">编辑与实时成稿</span>
+                <span class="rail-sub">编辑与实时预览</span>
               </span>
             </button>
 
-            <button class="nav-btn" data-tab="templates" type="button" title="排版与脱敏 · 8 套实体主题">
+            <button class="nav-btn" data-tab="templates" type="button" title="排版与脱敏 · 主题与版式">
               <span class="rail-icon-box">
                 <svg class="rail-svg" viewBox="0 0 20 20" fill="none">
                   <path d="M4 6H16M4 10H16M4 14H10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -112,7 +93,7 @@
               </span>
               <span class="rail-text-col">
                 <span class="rail-label">排版脱敏</span>
-                <span class="rail-sub">8 套出版级主题</span>
+                <span class="rail-sub">主题与版式参数</span>
               </span>
             </button>
 
@@ -175,14 +156,12 @@
         </aside>
       </div>
 
-      <!-- 右侧主工作区圆角白卡片容器 -->
       <main class="workspace-card">
-        <!-- 主画布顶栏 -->
         <div class="stage-header">
           <div class="stage-header-left">
             <h1 id="stageHeading" class="stage-title">工作台</h1>
             <div class="theme-popover-wrap" id="themePopoverWrap">
-              <button id="btnQuickThemePicker" class="profile-chip profile-chip-btn" type="button" aria-haspopup="true" aria-expanded="false" title="点击弹出 8 套实体纸张文档主题速换">
+              <button id="btnQuickThemePicker" class="profile-chip profile-chip-btn" type="button" aria-haspopup="true" aria-expanded="false" title="快速切换文档排版主题">
                 <span id="activeThemeDot" class="theme-chip-dot"></span>
                 <span id="activeProfileBadge">PDF · 移动版 · 苹果简报</span>
                 <svg class="chip-caret" width="10" height="10" viewBox="0 0 12 12" fill="none">
@@ -192,8 +171,8 @@
               <div id="quickThemePopover" class="glass-popover theme-popover hidden" role="dialog" aria-label="快速切换文档主题">
                 <div class="popover-head">
                   <div>
-                    <div class="popover-title">文档实体纸张主题</div>
-                    <div class="popover-sub">8 套去模板化出版风，点击即时同步右侧成稿预览</div>
+                    <div class="popover-title">文档排版主题</div>
+                    <div class="popover-sub">点击切换，右侧成稿预览实时更新</div>
                   </div>
                   <span id="popoverThemeCount" class="popover-badge">8 套</span>
                 </div>
@@ -211,23 +190,20 @@
           </div>
         </div>
 
-        <!-- 异常/权限提示条（仅需要时出现） -->
         <div id="shortcutAlert" class="notice-strip notice-error hidden">
           <span>快捷键未生效：<span id="shortcutAlertText"></span></span>
         </div>
 
         <div id="accessibilityBanner" class="notice-strip notice-warn hidden">
-          <span>当前为手动粘贴模式（转档后按 Command + V 即可正常发送；若想全自动直接粘贴，可前往开启辅助功能）。</span>
+          <span>当前为手动粘贴模式（转档后按 Command + V 发送；如需自动粘贴可开启系统辅助功能权限）。</span>
           <div class="notice-actions">
             <button id="btnOpenAccessibility" class="link-action" type="button">去开启权限</button>
             <button id="btnRefreshAccessibility" class="link-action" type="button">刷新状态</button>
           </div>
         </div>
 
-        <!-- 视图 1：工作台 -->
         <section id="tab-workspace" class="view-panel view-workspace active">
           <div class="split-canvas" id="splitCanvas">
-            <!-- 左半屏：极简编辑画布 -->
             <div class="editor-column" id="editorColumn">
               <div class="pane-toolbar">
                 <div class="pane-actions">
@@ -264,21 +240,19 @@
               <textarea
                 id="playgroundInput"
                 class="raw-editor"
-                placeholder="在此输入或粘贴长文、多轮对话、网页表格或截图&#10;也可直接将 .txt / .md / .html / .docx 文档与图片拖入窗口，或按 ⌘K 呼出快捷命令"
+                placeholder="在此输入或粘贴长文、多轮对话、网页表格或截图&#10;也可将 .txt / .md / .html / .docx 文档与图片拖入窗口，或按 ⌘K 打开命令框"
               ></textarea>
 
               <div id="pastedImagesBar" class="image-strip hidden"></div>
 
-              <!-- 无打扰一键撤销/恢复提示条（清空或覆盖精修/富文本时自动留存快照） -->
               <div id="undoBanner" class="undo-banner hidden" role="status">
                 <span id="undoBannerText" class="undo-copy">已留存最近内容快照</span>
                 <div class="overwrite-actions">
-                  <button id="btnRestoreUndo" class="mini-undo-btn" type="button">一键恢复</button>
+                  <button id="btnRestoreUndo" class="mini-undo-btn" type="button">恢复</button>
                   <button id="btnDismissUndo" class="flat-btn flat-muted" type="button" title="关闭提示">×</button>
                 </div>
               </div>
 
-              <!-- 历史文档二次修改提示条（仅在从历史载入编辑时显示） -->
               <div id="overwriteBanner" class="overwrite-banner hidden">
                 <span class="overwrite-copy">
                   <span class="overwrite-dot"></span>
@@ -313,47 +287,45 @@
                     class="filename-inline-input"
                     maxlength="60"
                     placeholder="自定义文件名（留空则自动命名）"
-                    title="临时指定本次导出文件名，无需写扩展名；留空则按智能规则命名"
+                    title="临时指定本次导出文件名，无需写扩展名；留空则按命名规则生成"
                   />
                   <div class="export-actions">
-                    <button id="btnPreviewConvert" class="action-btn" type="button" title="生成文件、放入剪贴板并立刻用默认软件打开查看">导出并打开</button>
-                    <button id="btnSaveAsConvert" class="action-btn" type="button" title="弹出系统保存框，自由存到桌面或任意文件夹">另存为…</button>
-                    <button id="btnCopyConvert" class="action-btn action-primary" type="button" title="生成文件并放入剪贴板，去聊天窗口直接粘贴发送">生成并复制</button>
+                    <button id="btnPreviewConvert" class="action-btn" type="button" title="生成文件、放入剪贴板并用默认软件打开查看">导出并打开</button>
+                    <button id="btnSaveAsConvert" class="action-btn" type="button" title="弹出保存框，自选目标文件夹">另存为…</button>
+                    <button id="btnCopyConvert" class="action-btn action-primary" type="button" title="生成文件并放入剪贴板，去目标窗口直接粘贴">生成并复制</button>
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- 可拖拽分栏细线（双击恢复 50/50） -->
             <div id="splitResizer" class="split-resizer" role="separator" aria-orientation="vertical" title="左右拖动调节栏宽，双击恢复均分"></div>
 
-            <!-- 右半屏：实时成稿与可视化精修纸张画布 -->
             <div class="preview-column" id="previewColumn">
               <div class="pane-toolbar preview-toolbar">
                 <span id="previewTitleHint" class="preview-doc-title">实时成稿预览</span>
                 <div class="preview-toolbar-right">
                   <span id="detectedModeBadge" class="mode-tag">等待输入</span>
 
-                  <button id="btnQuickToggleMeta" class="preview-pill-btn" type="button" aria-pressed="false" title="一键添加或隐藏生成时间、字数统计、文档类型与主题版式标签">+ 附加信息</button>
+                  <button id="btnQuickToggleMeta" class="preview-pill-btn" type="button" aria-pressed="false" title="显示或隐藏生成时间、字数统计与主题版式标签">+ 附加信息</button>
 
                   <div class="meta-popover-wrap" id="docMetaPopoverWrap">
-                    <button id="btnDocMetaPopover" class="preview-pill-btn" type="button" aria-haspopup="true" aria-expanded="false" title="自定义当前单篇文档的标题、作者署名、元信息与水印">文档信息</button>
+                    <button id="btnDocMetaPopover" class="preview-pill-btn" type="button" aria-haspopup="true" aria-expanded="false" title="定制当前文档的标题、作者署名、页眉与水印">文档信息</button>
                     <div id="docMetaPopover" class="glass-popover doc-meta-popover hidden" role="dialog" aria-label="单篇文档信息定制">
                       <div class="popover-head">
                         <div>
-                          <div class="popover-title">单篇文档信息定制</div>
-                          <div class="popover-sub">仅作用于当前成稿，不改变全局默认设置</div>
+                          <div class="popover-title">单篇文档信息</div>
+                          <div class="popover-sub">仅对当前文档生效，不修改全局设置</div>
                         </div>
                         <button id="btnResetDocMeta" class="flat-btn flat-muted" type="button">重置</button>
                       </div>
                       <div class="doc-meta-form">
                         <label class="meta-field">
                           <span>自定义主标题</span>
-                          <input id="inpDocCustomTitle" type="text" class="native-input" maxlength="80" placeholder="留空则按正文智能提取" />
+                          <input id="inpDocCustomTitle" type="text" class="native-input" maxlength="80" placeholder="留空则从正文首行提取" />
                         </label>
                         <label class="meta-field">
                           <span>副标题 / 作者署名</span>
-                          <input id="inpDocSubtitle" type="text" class="native-input" maxlength="120" placeholder="例如：作者：陈晨 · 内部评审终稿" />
+                          <input id="inpDocSubtitle" type="text" class="native-input" maxlength="120" placeholder="例如：整理：技术组 · 内部归档" />
                         </label>
                         <div class="meta-two-col">
                           <label class="meta-field">
@@ -377,7 +349,7 @@
                     </div>
                   </div>
 
-                  <button id="btnToggleVisualEdit" class="preview-pill-btn" type="button" aria-pressed="false" title="开启后可直接在右侧成稿上修改文字、表格单元格并加粗高亮">精修成稿</button>
+                  <button id="btnToggleVisualEdit" class="preview-pill-btn" type="button" aria-pressed="false" title="开启后可直接在右侧预览中修改文字与表格单元格">精修成稿</button>
 
                   <div class="zoom-seg" id="previewZoomSegment" role="group" aria-label="预览缩放">
                     <button data-value="fit" class="zoom-opt active" type="button">适应</button>
@@ -387,7 +359,6 @@
                 </div>
               </div>
 
-              <!-- 可视化精修毛玻璃格式化条（仅在开启精修成稿时展开） -->
               <div id="visualEditBar" class="visual-edit-bar hidden">
                 <div class="vedit-tools">
                   <button type="button" class="vedit-btn" data-cmd="bold" title="加粗"><strong>B</strong></button>
@@ -427,7 +398,6 @@
             </div>
           </div>
 
-          <!-- 底部极简 30px 状态栏 -->
           <footer class="status-bar">
             <div class="status-left">
               <span id="charCounter">0 字</span>
@@ -447,7 +417,6 @@
           </footer>
         </section>
 
-        <!-- 视图 2：排版与脱敏 -->
         <section id="tab-templates" class="view-panel view-scroll surface-board">
           <div class="board-container">
             <div class="cu-panel">
@@ -529,7 +498,7 @@
                 <div class="pref-row" id="richFormatRow">
                   <div class="pref-copy">
                     <span class="pref-label">保留富文本表格与图片</span>
-                    <span class="pref-hint">网页或表格软件复制时自动还原合并单元格与内嵌图</span>
+                    <span class="pref-hint">从网页或电子表格复制时保留合并单元格与内嵌图</span>
                   </div>
                   <label class="mac-switch"><input type="checkbox" id="chkPreserveRich" checked /><span></span></label>
                 </div>
@@ -553,7 +522,7 @@
                 <div class="pref-row" id="docMetaDefaultRow">
                   <div class="pref-copy">
                     <span class="pref-label">默认附加生成时间与版式标签</span>
-                    <span class="pref-hint">默认关闭保持版面纯净；开启后自动附带时间、字数、内容类型与主题版式</span>
+                    <span class="pref-hint">默认关闭；开启后在版头附带时间、字数、内容类型与主题版式</span>
                   </div>
                   <label class="mac-switch"><input type="checkbox" id="chkShowDocMeta" /><span></span></label>
                 </div>
@@ -588,7 +557,7 @@
                 <div class="pref-row">
                   <div class="pref-copy">
                     <span class="pref-label">开启导出与预览自动脱敏</span>
-                    <span class="pref-hint">对全部 6 种导出格式与实时预览即时打码生效</span>
+                    <span class="pref-hint">对全部导出格式与实时预览同步打码生效</span>
                   </div>
                   <label class="mac-switch"><input type="checkbox" id="chkRedactEnabled" /><span></span></label>
                 </div>
@@ -617,7 +586,6 @@
           </div>
         </section>
 
-        <!-- 视图 3：批量与合订本 -->
         <section id="tab-batch" class="view-panel view-scroll surface-board">
           <div class="board-container">
             <div class="cu-panel">
@@ -638,7 +606,7 @@
               </div>
 
               <div class="meta-line">
-                <span>当前输出方案：<strong id="batchActiveSpec">PDF · 移动版 · 晴空苹果蓝</strong></span>
+                <span>当前输出方案：<strong id="batchActiveSpec">PDF · 移动版 · 苹果简报</strong></span>
                 <span id="batchQueueSummary" class="count-pill">0 个文件</span>
               </div>
 
@@ -666,7 +634,6 @@
           </div>
         </section>
 
-        <!-- 视图 4：历史记录 -->
         <section id="tab-history" class="view-panel view-scroll surface-board">
           <div class="board-container">
             <div class="cu-panel summary-panel">
@@ -702,7 +669,6 @@
           </div>
         </section>
 
-        <!-- 视图 5：系统设置与关于 -->
         <section id="tab-system" class="view-panel view-scroll surface-board">
           <div class="board-container">
             <div class="cu-panel">
@@ -717,8 +683,8 @@
 
                 <div class="pref-row">
                   <div class="pref-copy">
-                    <span class="pref-label">剪贴板长文守卫</span>
-                    <span class="pref-hint">复制超过阈值长文或网页表格时发送轻量通知，不弹窗打扰</span>
+                    <span class="pref-label">剪贴板长文提醒</span>
+                    <span class="pref-hint">复制超过阈值的长文或网页表格时发送系统通知</span>
                   </div>
                   <div class="row-controls">
                     <select id="selGuardMinChars" class="native-select">
@@ -747,7 +713,7 @@
                 <div class="pref-row">
                   <div class="pref-copy">
                     <span class="pref-label">默认目录自动清理周期</span>
-                    <span class="pref-hint">默认永久保留不自动删除；仅对默认受管目录生效，绝不清理自定义文件夹</span>
+                    <span class="pref-hint">默认永久保留；仅对默认受管目录生效，不清理自定义目录</span>
                   </div>
                   <select id="selCleanupDays" class="native-select">
                     <option value="0">永久保留（推荐）</option>
@@ -800,7 +766,6 @@
     </div>
   </div>
 
-  <!-- 全局 ⌘K 命令检索面板 -->
   <div id="commandPaletteBackdrop" class="cmd-backdrop hidden" aria-hidden="true">
     <div id="commandPalette" class="cmd-dialog" role="dialog" aria-modal="true" aria-label="快捷命令面板">
       <div class="cmd-input-row">
@@ -820,7 +785,6 @@
     </div>
   </div>
 
-  <!-- 全窗口拖拽导入遮罩 -->
   <div id="dropOverlay" class="drop-overlay hidden" aria-hidden="true">
     <div class="drop-sheet">
       <div class="drop-title">松开即可导入秒贴</div>
@@ -830,11 +794,10 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="dom.js"></script>
   <script src="sample.js"></script>
   <script src="views.js"></script>
-  <script src="visualEditor.js"></script>
-  <script src="commandPalette.js"></script>
-  <script src="batchHistory.js"></script>
+  <script src="chrome.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
